@@ -23,8 +23,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -34,7 +37,11 @@ import androidx.navigation.navArgument
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.io.IOException
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.SupabaseClient
 import my.edu.tarc.tarumtfoodorderingsystem.data.local.UserPreferencesRepository
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.canteen.CanteenImageStorageImpl
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.canteen.CanteenRepository
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.canteen.CanteenRepositoryImpl
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.adminPanel.AdminPanelRoute
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.adminPanel.AdminPanelViewModel
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.canteenMaintenance.AdminCanteenRoute
@@ -284,6 +291,10 @@ fun AppNavHost(
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+
+    // REPOSITORY (PUT BACKEND REPOSITORY HERE)
+    val canteenRepository = remember { CanteenRepositoryImpl(SupabaseClient.supabase) }
+    val canteenImageStorage = remember { CanteenImageStorageImpl(SupabaseClient.supabase) }
 
     // Navigation helpers
     fun navigateAfterLogin(role: TestLoginRole) {
@@ -1635,7 +1646,7 @@ fun AppNavHost(
 
         // Canteen Maintenance side
         composable(AppRoutes.CANTEEN_MAINTENANCE) {
-            val adminCanteenViewModel: AdminCanteenViewModel = viewModel()
+            val adminCanteenViewModel: AdminCanteenViewModel = viewModel( factory = adminCanteenViewModelFactory(canteenRepository) )
 
             AdminCanteenRoute(
                 viewModel = adminCanteenViewModel,
@@ -1657,24 +1668,38 @@ fun AppNavHost(
             )
         }
 
-        composable(AppRoutes.CREATE_CANTEEN) {
+        composable(AppRoutes.CREATE_CANTEEN) { backStackEntry ->
             val context = LocalContext.current
 
-            val adminAddCanteenViewModel: AdminAddCanteenViewModel = viewModel()
+            val adminAddCanteenViewModel: AdminAddCanteenViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer {
+                        AdminAddCanteenViewModel(
+                            repository = canteenRepository,
+                            imageStorage = canteenImageStorage
+                        )
+                    }
+                }
+            )
+
+            val maintenanceEntry = remember(backStackEntry) {
+                navController.getBackStackEntry(AppRoutes.CANTEEN_MAINTENANCE)
+            }
+            val maintenanceViewModel: AdminCanteenViewModel = viewModel(
+                viewModelStoreOwner = maintenanceEntry,
+                factory = adminCanteenViewModelFactory(canteenRepository)
+            )
 
             AdminAddCanteenRoute(
                 viewModel = adminAddCanteenViewModel,
+                onNavigateBack = { navController.popBackStack() },
+                onCanteenCreated = {
+                    maintenanceViewModel.loadCanteens()
 
-                onNavigateBack = {
-                    navController.popBackStack()
-                },
-
-                onCreateCanteen = { draft ->
-                    // Front end test
                     Toast.makeText(
                         context,
-                        "Form validated: ${draft.name}. Not saved yet.",
-                        Toast.LENGTH_LONG
+                        "Canteen created.",
+                        Toast.LENGTH_SHORT
                     ).show()
 
                     navController.popBackStack()
@@ -1704,45 +1729,46 @@ fun AppNavHost(
             }
 
             val maintenanceViewModel: AdminCanteenViewModel = viewModel(
-                viewModelStoreOwner = maintenanceEntry
+                viewModelStoreOwner = maintenanceEntry,
+                factory = adminCanteenViewModelFactory(canteenRepository)
             )
 
-            val editViewModel: AdminEditCanteenViewModel = viewModel {
-                AdminEditCanteenViewModel(
-                    canteen = maintenanceViewModel.uiState.value
-                        .canteens
-                        .firstOrNull {
-                            it.id == canteenId
-                        }
-                )
-            }
+            val editViewModel: AdminEditCanteenViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer {
+                        AdminEditCanteenViewModel(
+                            canteen = maintenanceViewModel.uiState.value
+                                .canteens
+                                .firstOrNull { it.id == canteenId },
+                            repository = canteenRepository,
+                            imageStorage = canteenImageStorage
+                        )
+                    }
+                }
+            )
 
             AdminEditCanteenRoute(
                 viewModel = editViewModel,
                 onNavigateBack = {
                     navController.popBackStack()
                 },
-                onDeleteCanteen = { id ->
-                    maintenanceViewModel.deleteCanteen(id)
+                onCanteenUpdated = {
+                    maintenanceViewModel.loadCanteens()
 
                     Toast.makeText(
                         context,
-                        "Canteen deleted locally.",
+                        "Canteen updated.",
                         Toast.LENGTH_SHORT
                     ).show()
 
                     navController.popBackStack()
                 },
-                onUpdateCanteen = { draft ->
-                    maintenanceViewModel.updateCanteen(
-                        canteenId = draft.canteenId,
-                        name = draft.name,
-                        imageUri = draft.imageUri
-                    )
+                onCanteenDeleted = {
+                    maintenanceViewModel.loadCanteens()
 
                     Toast.makeText(
                         context,
-                        "Canteen updated locally.",
+                        "Canteen deleted.",
                         Toast.LENGTH_SHORT
                     ).show()
 
@@ -1868,7 +1894,7 @@ fun AppNavHost(
 
                     Toast.makeText(
                         context,
-                        "Store deleted locally.",
+                        "Store deleted.",
                         Toast.LENGTH_SHORT
                     ).show()
 
@@ -1883,7 +1909,7 @@ fun AppNavHost(
 
                     Toast.makeText(
                         context,
-                        "Store updated locally.",
+                        "Store updated.",
                         Toast.LENGTH_SHORT
                     ).show()
 
@@ -2128,4 +2154,11 @@ private fun customerCartViewModel(
                 .orEmpty()
         )
     }
+}
+
+// Factory (FOR BACKEND)
+private fun adminCanteenViewModelFactory(
+    repository: CanteenRepository
+): ViewModelProvider.Factory = viewModelFactory {
+    initializer { AdminCanteenViewModel(repository) }
 }

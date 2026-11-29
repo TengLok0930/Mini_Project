@@ -18,10 +18,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,7 +86,43 @@ fun AdminCanteenScreen(
                         )
                     }
 
-                    if (uiState.canteens.isEmpty()) {
+                    if (uiState.isLoading && uiState.canteens.isEmpty()) {
+                        item(key = "loading") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 32.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator()
+                            }
+                        }
+                    }
+
+                    uiState.errorMessage?.let { message ->
+                        item(key = "error") {
+                            Column {
+                                Text(
+                                    text = message,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.error
+                                )
+                                TextButton(
+                                    onClick = {
+                                        onAction(AdminCanteenAction.RetryClicked)
+                                    }
+                                ) {
+                                    Text("Retry")
+                                }
+                            }
+                        }
+                    }
+
+                    if (
+                        !uiState.isLoading &&
+                        uiState.errorMessage == null &&
+                        uiState.canteens.isEmpty()
+                    ) {
                         item(key = "empty_state") {
                             Text(
                                 text = "No canteens available. " +

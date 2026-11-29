@@ -21,15 +21,15 @@ import kotlinx.coroutines.CancellationException
 fun AdminEditCanteenRoute(
     viewModel: AdminEditCanteenViewModel,
     onNavigateBack: () -> Unit,
-    onDeleteCanteen: (canteenId: Int) -> Unit,
-    onUpdateCanteen: (UpdatedCanteenDraft) -> Unit,
+    onCanteenUpdated: () -> Unit,
+    onCanteenDeleted: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    val currentOnUpdate by rememberUpdatedState(onUpdateCanteen)
-    val currentOnDelete by rememberUpdatedState(onDeleteCanteen)
+    val currentOnUpdated by rememberUpdatedState(onCanteenUpdated)
+    val currentOnDeleted by rememberUpdatedState(onCanteenDeleted)
 
     val cropLauncher = rememberLauncherForActivityResult(
         contract = CropImageContract()
@@ -86,17 +86,17 @@ fun AdminEditCanteenRoute(
         }
     }
 
-    LaunchedEffect(uiState.pendingUpdate) {
-        uiState.pendingUpdate?.let { draft ->
-            viewModel.onUpdateHandled()
-            currentOnUpdate(draft)
+    LaunchedEffect(uiState.isUpdated) {
+        if (uiState.isUpdated) {
+            viewModel.onUpdatedHandled()
+            currentOnUpdated()
         }
     }
 
-    LaunchedEffect(uiState.pendingDelete) {
-        uiState.pendingDelete?.let { canteenId ->
-            viewModel.onDeleteHandled()
-            currentOnDelete(canteenId)
+    LaunchedEffect(uiState.isDeleted) {
+        if (uiState.isDeleted) {
+            viewModel.onDeletedHandled()
+            currentOnDeleted()
         }
     }
 
@@ -113,8 +113,7 @@ fun AdminEditCanteenRoute(
                     if (
                         uiState.canteenId != null &&
                         !uiState.isReadingImage &&
-                        uiState.pendingUpdate == null &&
-                        uiState.pendingDelete == null
+                        !uiState.isSaving
                     ) {
                         imagePicker.launch(
                             PickVisualMediaRequest(
@@ -122,6 +121,12 @@ fun AdminEditCanteenRoute(
                             )
                         )
                     }
+                }
+
+                AdminEditCanteenAction.UpdateClicked -> {
+                    viewModel.onUpdateClicked(
+                        context.applicationContext.contentResolver
+                    )
                 }
 
                 else -> viewModel.onAction(action)

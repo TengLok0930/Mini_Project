@@ -37,8 +37,9 @@ fun AdminEditCanteenScreen(
     val focusManager = LocalFocusManager.current
 
     val enabled = uiState.canteenId != null &&
-            uiState.pendingUpdate == null &&
-            uiState.pendingDelete == null
+            !uiState.isSaving &&
+            !uiState.isUpdated &&
+            !uiState.isDeleted
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -263,11 +264,22 @@ fun AdminEditCanteenScreen(
                             color = colors.error
                         )
                     }
+
+                    uiState.submitError?.let { error ->
+                        Spacer(Modifier.height(12.dp))
+
+                        Text(
+                            text = error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.error
+                        )
+                    }
                 }
 
                 AppActionButton(
                     title = "Update Canteen",
                     enabled = enabled && !uiState.isReadingImage,
+                    isLoading = uiState.isSaving,
                     onClick = {
                         focusManager.clearFocus()
                         onAction(AdminEditCanteenAction.UpdateClicked)

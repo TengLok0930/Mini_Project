@@ -54,7 +54,7 @@ fun AdminAddCanteenScreen(
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
 
-    val interactionsEnabled = uiState.pendingCanteen == null
+    val interactionsEnabled = !uiState.isSaving && !uiState.isCreated
 
     val submit: () -> Unit = {
         focusManager.clearFocus()
@@ -249,13 +249,23 @@ fun AdminAddCanteenScreen(
                             color = colors.error
                         )
                     }
+
+                    uiState.submitError?.let { error ->
+                        Spacer(Modifier.height(12.dp))
+
+                        Text(
+                            text = error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.error
+                        )
+                    }
                 }
 
                 AppActionButton(
                     title = "+ Create New Canteen",
                     onClick = submit,
                     enabled = interactionsEnabled,
-                    isLoading = uiState.isReadingImage,
+                    isLoading = uiState.isReadingImage || uiState.isSaving,
                     modifier = Modifier.padding(
                         horizontal = 22.dp,
                         vertical = 20.dp
