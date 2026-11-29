@@ -42,6 +42,10 @@ import my.edu.tarc.tarumtfoodorderingsystem.data.local.UserPreferencesRepository
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.canteen.CanteenImageStorageImpl
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.canteen.CanteenRepository
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.canteen.CanteenRepositoryImpl
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.store.StoreImageStorageImpl
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.store.StoreRepository
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.store.StoreRepositoryImpl
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.worker.WorkerRepositoryImpl
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.adminPanel.AdminPanelRoute
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.adminPanel.AdminPanelViewModel
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.canteenMaintenance.AdminCanteenRoute
@@ -295,6 +299,9 @@ fun AppNavHost(
     // REPOSITORY (PUT BACKEND REPOSITORY HERE)
     val canteenRepository = remember { CanteenRepositoryImpl(SupabaseClient.supabase) }
     val canteenImageStorage = remember { CanteenImageStorageImpl(SupabaseClient.supabase) }
+    val storeRepository = remember { StoreRepositoryImpl(SupabaseClient.supabase) }
+    val storeImageStorage = remember { StoreImageStorageImpl(SupabaseClient.supabase) }
+    val workerRepository = remember { WorkerRepositoryImpl(SupabaseClient.supabase) }
 
     // Navigation helpers
     fun navigateAfterLogin(role: TestLoginRole) {
@@ -1779,7 +1786,7 @@ fun AppNavHost(
 
         // Store Maintenance side
         composable(AppRoutes.STORE_MAINTENANCE) {
-            val adminStoreViewModel: AdminStoreViewModel = viewModel()
+            val adminStoreViewModel: AdminStoreViewModel = viewModel(factory = adminStoreViewModelFactory(canteenRepository, storeRepository) )
 
             AdminStoreRoute(
                 viewModel = adminStoreViewModel,
@@ -1817,26 +1824,37 @@ fun AppNavHost(
                 backStackEntry.arguments
             ).getInt("canteenId")
 
-            val adminAddStoreViewModel: AdminAddStoreViewModel = viewModel {
-                AdminAddStoreViewModel(
-                    initialCanteenId = canteenId
-                )
+            val adminAddStoreViewModel: AdminAddStoreViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer {
+                        AdminAddStoreViewModel(
+                            initialCanteenId = canteenId,
+                            canteenRepository = canteenRepository,
+                            workerRepository = workerRepository,
+                            imageStorage = storeImageStorage
+                        )
+                    }
+                }
+            )
+
+            val maintenanceEntry = remember(backStackEntry) {
+                navController.getBackStackEntry(AppRoutes.STORE_MAINTENANCE)
             }
+            val maintenanceViewModel: AdminStoreViewModel = viewModel(
+                viewModelStoreOwner = maintenanceEntry,
+                factory = adminStoreViewModelFactory(canteenRepository, storeRepository)
+            )
 
             AdminAddStoreRoute(
                 viewModel = adminAddStoreViewModel,
-                onNavigateBack = {
-                    navController.popBackStack()
-                },
-                onCreateStore = { draft ->
-                    // Frontend validation only.
-                    // No store is saved or added to the list yet.
+                onNavigateBack = { navController.popBackStack() },
+                onStoreCreated = { workerEmail ->
+                    maintenanceViewModel.loadAll()
                     Toast.makeText(
                         context,
-                        "Form validated: ${draft.name}. Not saved yet.",
+                        "Store created. Worker login: $workerEmail",
                         Toast.LENGTH_LONG
                     ).show()
-
                     navController.popBackStack()
                 }
             )
@@ -1852,67 +1870,44 @@ fun AppNavHost(
         ) { backStackEntry ->
             val context = LocalContext.current
 
-            val storeId = requireNotNull(
-                backStackEntry.arguments
-            ).getInt("storeId")
+            val storeId = requireNotNull(backStackEntry.arguments).getInt("storeId")
 
-            // Reuse the existing Store Maintenance ViewModel.
             val maintenanceEntry = remember(backStackEntry) {
-                navController.getBackStackEntry(
-                    AppRoutes.STORE_MAINTENANCE
-                )
+                navController.getBackStackEntry(AppRoutes.STORE_MAINTENANCE)
             }
-
             val maintenanceViewModel: AdminStoreViewModel = viewModel(
-                viewModelStoreOwner = maintenanceEntry
+                viewModelStoreOwner = maintenanceEntry,
+                factory = adminStoreViewModelFactory(canteenRepository, storeRepository)
             )
 
-            val editViewModel: AdminEditStoreViewModel = viewModel {
-                val state = maintenanceViewModel.uiState.value
+            val editViewModel: AdminEditStoreViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer {
+                        val state = maintenanceViewModel.uiState.value
+                        val store = state.stores.firstOrNull { it.id == storeId }
+                        val canteen = state.canteens.firstOrNull { it.id == store?.canteenId }
 
-                val store = state.stores.firstOrNull {
-                    it.id == storeId
+                        AdminEditStoreViewModel(
+                            store = store,
+                            canteen = canteen,
+                            workerRepository = workerRepository,
+                            imageStorage = storeImageStorage
+                        )
+                    }
                 }
-
-                val canteen = state.canteens.firstOrNull {
-                    it.id == store?.canteenId
-                }
-
-                AdminEditStoreViewModel(
-                    store = store,
-                    canteen = canteen
-                )
-            }
+            )
 
             AdminEditStoreRoute(
                 viewModel = editViewModel,
-                onNavigateBack = {
+                onNavigateBack = { navController.popBackStack() },
+                onStoreUpdated = {
+                    maintenanceViewModel.loadAll()
+                    Toast.makeText(context, "Store updated.", Toast.LENGTH_SHORT).show()
                     navController.popBackStack()
                 },
-                onDeleteStore = { id ->
-                    maintenanceViewModel.deleteStore(id)
-
-                    Toast.makeText(
-                        context,
-                        "Store deleted.",
-                        Toast.LENGTH_SHORT
-                    ).show()
-
-                    navController.popBackStack()
-                },
-                onUpdateStore = { draft ->
-                    maintenanceViewModel.updateStore(
-                        storeId = draft.storeId,
-                        name = draft.name,
-                        imageUri = draft.imageUri
-                    )
-
-                    Toast.makeText(
-                        context,
-                        "Store updated.",
-                        Toast.LENGTH_SHORT
-                    ).show()
-
+                onStoreDeleted = {
+                    maintenanceViewModel.loadAll()
+                    Toast.makeText(context, "Store deleted.", Toast.LENGTH_SHORT).show()
                     navController.popBackStack()
                 }
             )
@@ -2156,9 +2151,16 @@ private fun customerCartViewModel(
     }
 }
 
-// Factory (FOR BACKEND)
+// ViewModel Factory
 private fun adminCanteenViewModelFactory(
     repository: CanteenRepository
 ): ViewModelProvider.Factory = viewModelFactory {
     initializer { AdminCanteenViewModel(repository) }
+}
+
+private fun adminStoreViewModelFactory(
+    canteenRepository: CanteenRepository,
+    storeRepository: StoreRepository
+): ViewModelProvider.Factory = viewModelFactory {
+    initializer { AdminStoreViewModel(canteenRepository, storeRepository) }
 }

@@ -26,7 +26,7 @@ import kotlin.coroutines.cancellation.CancellationException
 fun AdminAddStoreRoute(
     viewModel: AdminAddStoreViewModel,
     onNavigateBack: () -> Unit,
-    onCreateStore: (NewStoreDraft) -> Unit,
+    onStoreCreated: (workerEmail: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -34,9 +34,7 @@ fun AdminAddStoreRoute(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val currentOnCreateStore by rememberUpdatedState(
-        newValue = onCreateStore
-    )
+    val currentOnStoreCreated by rememberUpdatedState(onStoreCreated)
 
     val cropLauncher = rememberLauncherForActivityResult(
         contract = CropImageContract()
@@ -140,12 +138,11 @@ fun AdminAddStoreRoute(
         }
     }
 
-    LaunchedEffect(uiState.pendingStore) {
-        val draft = uiState.pendingStore
-
-        if (draft != null) {
-            viewModel.onCreateRequestHandled()
-            currentOnCreateStore(draft)
+    LaunchedEffect(uiState.isCreated) {
+        if (uiState.isCreated) {
+            val email = uiState.createdWorkerEmail.orEmpty()
+            viewModel.onCreatedHandled()
+            currentOnStoreCreated(email)
         }
     }
 
@@ -159,18 +156,19 @@ fun AdminAddStoreRoute(
                 }
 
                 AdminAddStoreAction.PickImageClicked -> {
-                    if (
-                        !uiState.isReadingImage &&
-                        uiState.pendingStore == null
-                    ) {
+                    if (!uiState.isReadingImage && !uiState.isSaving) {
                         imagePicker.launch(
                             PickVisualMediaRequest(
-                                ActivityResultContracts
-                                    .PickVisualMedia
-                                    .ImageOnly
+                                ActivityResultContracts.PickVisualMedia.ImageOnly
                             )
                         )
                     }
+                }
+
+                AdminAddStoreAction.ConfirmCreateClicked -> {
+                    viewModel.onConfirmCreate(
+                        context.applicationContext.contentResolver
+                    )
                 }
 
                 else -> viewModel.onAction(action)

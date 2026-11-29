@@ -19,6 +19,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -36,7 +38,7 @@ fun AdminAddStoreScreen(
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
 
-    val interactionsEnabled = uiState.pendingStore == null
+    val interactionsEnabled = !uiState.isSaving && !uiState.isCreated
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -242,6 +244,27 @@ fun AdminAddStoreScreen(
                             color = colors.error
                         )
                     }
+
+                    uiState.loadError?.let { error ->
+                        Text(
+                            text = error,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.error
+                        )
+                        TextButton(
+                            onClick = { onAction(AdminAddStoreAction.RetryCanteensClicked) }
+                        ) { Text("Retry") }
+                        Spacer(Modifier.height(12.dp))
+                    }
+
+                    uiState.submitError?.let { error ->
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.error
+                        )
+                    }
                 }
 
                 AppActionButton(
@@ -251,7 +274,7 @@ fun AdminAddStoreScreen(
                         onAction(AdminAddStoreAction.CreateClicked)
                     },
                     enabled = interactionsEnabled,
-                    isLoading = uiState.isReadingImage,
+                    isLoading = uiState.isReadingImage || uiState.isSaving,
                     modifier = Modifier.padding(
                         horizontal = 22.dp,
                         vertical = 20.dp
@@ -259,6 +282,74 @@ fun AdminAddStoreScreen(
                 )
             }
         }
+    }
+
+    if (uiState.showPasswordDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                onAction(AdminAddStoreAction.DismissPasswordDialog)
+            },
+            title = { Text("Set store account password") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = "The store worker will use this password to " +
+                                "sign in. Minimum 8 characters.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+
+                    OutlinedTextField(
+                        value = uiState.password,
+                        onValueChange = {
+                            onAction(AdminAddStoreAction.PasswordChanged(it))
+                        },
+                        label = { Text("Password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Next
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = uiState.confirmPassword,
+                        onValueChange = {
+                            onAction(
+                                AdminAddStoreAction.ConfirmPasswordChanged(it)
+                            )
+                        },
+                        label = { Text("Confirm password") },
+                        singleLine = true,
+                        isError = uiState.passwordError != null,
+                        supportingText = uiState.passwordError?.let { e ->
+                            { Text(e) }
+                        },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onAction(AdminAddStoreAction.ConfirmCreateClicked)
+                    }
+                ) { Text("Create store") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        onAction(AdminAddStoreAction.DismissPasswordDialog)
+                    }
+                ) { Text("Cancel") }
+            }
+        )
     }
 }
 

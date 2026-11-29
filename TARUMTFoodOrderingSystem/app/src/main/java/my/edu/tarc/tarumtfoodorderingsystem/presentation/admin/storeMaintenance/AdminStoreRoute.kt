@@ -24,6 +24,10 @@ fun AdminStoreRoute(
                     onNavigateBack()
                 }
 
+                AdminStoreAction.RetryClicked -> {
+                    viewModel.onAction(action)
+                }
+
                 AdminStoreAction.CreateStoreClicked -> {
                     uiState.selectedCanteen?.let { canteen ->
                         onNavigateToCreateStore(canteen.id)

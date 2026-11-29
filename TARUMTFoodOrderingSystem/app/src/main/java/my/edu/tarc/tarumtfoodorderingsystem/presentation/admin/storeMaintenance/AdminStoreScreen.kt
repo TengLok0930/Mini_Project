@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -111,6 +112,22 @@ fun AdminStoreScreen(
                             )
                         }
                     )
+
+                    uiState.errorMessage?.let { message ->
+                        Spacer(Modifier.height(12.dp))
+
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.error
+                        )
+
+                        TextButton(
+                            onClick = { onAction(AdminStoreAction.RetryClicked) }
+                        ) {
+                            Text("Retry")
+                        }
+                    }
                 }
 
                 if (uiState.selectedCanteen != null) {
@@ -180,9 +197,22 @@ fun AdminStoreScreen(
                         )
                     )
                 } else {
-                    Spacer(Modifier.weight(1f))
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (uiState.isLoading) {
+                            CircularProgressIndicator()
+                        }
+                    }
 
-                    if (uiState.canteens.isEmpty()) {
+                    if (
+                        !uiState.isLoading &&
+                        uiState.errorMessage == null &&
+                        uiState.canteens.isEmpty()
+                    ) {
                         Text(
                             text = "No canteens available. " +
                                     "Create a canteen before adding stores.",

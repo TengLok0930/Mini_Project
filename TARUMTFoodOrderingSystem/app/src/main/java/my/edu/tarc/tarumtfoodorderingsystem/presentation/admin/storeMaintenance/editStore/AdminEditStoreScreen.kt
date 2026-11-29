@@ -37,8 +37,8 @@ fun AdminEditStoreScreen(
     val focusManager = LocalFocusManager.current
 
     val enabled = uiState.storeId != null &&
-            uiState.pendingUpdate == null &&
-            uiState.pendingDelete == null
+            !uiState.isSaving &&
+            uiState.result == null
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -262,6 +262,15 @@ fun AdminEditStoreScreen(
                                     Text("Remove image")
                                 }
                             }
+
+                            uiState.submitError?.let { error ->
+                                Spacer(Modifier.height(12.dp))
+                                Text(
+                                    text = error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.error
+                                )
+                            }
                         }
                     }
 
@@ -279,6 +288,7 @@ fun AdminEditStoreScreen(
                 AppActionButton(
                     title = "Update Store",
                     enabled = enabled && !uiState.isReadingImage,
+                    isLoading = uiState.isSaving,
                     onClick = {
                         focusManager.clearFocus()
                         onAction(AdminEditStoreAction.UpdateClicked)

@@ -2,6 +2,8 @@ package my.edu.tarc.tarumtfoodorderingsystem.data.supabase.worker
 
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.rpc
 
 interface WorkerRepository {
     suspend fun getAll(): List<Worker>
@@ -9,6 +11,25 @@ interface WorkerRepository {
     suspend fun insert(worker: NewWorker)
     suspend fun updateName(id: Int, name: String)
     suspend fun delete(id: Int)
+
+    suspend fun createStoreWithWorker(
+        canteenId: Int,
+        storeName: String,
+        image: String?,
+        workerName: String,
+        emailBase: String,
+        password: String
+    ): CreatedStore
+
+    suspend fun updateStoreWithWorker(
+        storeId: Int,
+        storeName: String,
+        image: String,
+        workerName: String,
+        emailBase: String
+    ): String
+
+    suspend fun deleteStoreWithWorker(storeId: Int)
 }
 
 class WorkerRepositoryImpl (
@@ -22,7 +43,7 @@ class WorkerRepositoryImpl (
 
     override suspend fun getById(id: Int): Worker? =
         client.from("worker")
-            .select { filter { eq("id", id) } }
+            .select { filter { eq("userid", id) } }
             .decodeSingleOrNull<Worker>()
 
     override suspend fun insert(worker: NewWorker) {
@@ -33,14 +54,60 @@ class WorkerRepositoryImpl (
     override suspend fun updateName(id: Int, name: String) {
         client.from("worker")
             .update({ set("name", name) }) {
-                filter { eq("id", id) }
+                filter { eq("userid", id) }
             }
     }
 
     override suspend fun delete(id: Int) {
         client.from("worker")
             .delete {
-                filter { eq("id", id) }
+                filter { eq("userid", id) }
             }
+    }
+
+    // Creates the worker account and its store in one database transaction.
+    override suspend fun createStoreWithWorker(
+        canteenId: Int,
+        storeName: String,
+        image: String?,
+        workerName: String,
+        emailBase: String,
+        password: String
+    ): CreatedStore =
+        client.postgrest.rpc(
+            "create_store_with_worker",
+            CreateStoreWithWorkerParams(
+                canteenId = canteenId,
+                storeName = storeName,
+                image = image,
+                workerName = workerName,
+                emailBase = emailBase,
+                password = password
+            )
+        ).decodeAs<CreatedStore>()
+
+    override suspend fun updateStoreWithWorker(
+        storeId: Int,
+        storeName: String,
+        image: String,
+        workerName: String,
+        emailBase: String
+    ): String =
+        client.postgrest.rpc(
+            "update_store_with_worker",
+            UpdateStoreWithWorkerParams(
+                storeId = storeId,
+                storeName = storeName,
+                image = image,
+                workerName = workerName,
+                emailBase = emailBase
+            )
+        ).decodeAs<String>()
+
+    override suspend fun deleteStoreWithWorker(storeId: Int) {
+        client.postgrest.rpc(
+            "delete_store_with_worker",
+            DeleteStoreWithWorkerParams(storeId = storeId)
+        )
     }
 }
