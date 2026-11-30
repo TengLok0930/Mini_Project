@@ -21,15 +21,13 @@ import kotlinx.coroutines.CancellationException
 fun AdminAddItemRoute(
     viewModel: AdminAddItemViewModel,
     onNavigateBack: () -> Unit,
-    onPublishItem: (NewMenuItemDraft) -> Unit,
+    onItemPublished: (storeId: Int, itemName: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    val currentOnPublishItem by rememberUpdatedState(
-        newValue = onPublishItem
-    )
+    val currentOnItemPublished by rememberUpdatedState(onItemPublished)
 
     val cropLauncher = rememberLauncherForActivityResult(
         contract = CropImageContract()
@@ -90,12 +88,10 @@ fun AdminAddItemRoute(
         }
     }
 
-    LaunchedEffect(uiState.pendingItem) {
-        val draft = uiState.pendingItem
-
-        if (draft != null) {
-            viewModel.onPublishRequestHandled()
-            currentOnPublishItem(draft)
+    LaunchedEffect(uiState.published) {
+        uiState.published?.let { published ->
+            viewModel.onPublishedHandled()
+            currentOnItemPublished(published.storeId, published.name)
         }
     }
 
@@ -111,16 +107,21 @@ fun AdminAddItemRoute(
                 AdminAddItemAction.PickImageClicked -> {
                     if (
                         !uiState.isReadingImage &&
-                        uiState.pendingItem == null
+                        !uiState.isSaving &&
+                        uiState.published == null
                     ) {
                         imagePicker.launch(
                             PickVisualMediaRequest(
-                                ActivityResultContracts
-                                    .PickVisualMedia
-                                    .ImageOnly
+                                ActivityResultContracts.PickVisualMedia.ImageOnly
                             )
                         )
                     }
+                }
+
+                AdminAddItemAction.PublishClicked -> {
+                    viewModel.onPublishClicked(
+                        context.applicationContext.contentResolver
+                    )
                 }
 
                 else -> viewModel.onAction(action)

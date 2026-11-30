@@ -9,6 +9,7 @@ interface StoreRepository {
     suspend fun getById(id: Int): Store?
     suspend fun insert(store: NewStore)
     suspend fun update(id: Int, name: String, image: String?)
+    suspend fun updateAvailability(id: Int, isAvailable: Boolean)
     suspend fun delete(id: Int)
 }
 
@@ -43,6 +44,12 @@ class StoreRepositoryImpl (
             }
     }
 
+    override suspend fun updateAvailability(id: Int, isAvailable: Boolean) {
+        client.from("store")
+            .update({ set("isavailable", isAvailable) }) {
+                filter { eq("storeid", id) }
+            }
+    }
     override suspend fun delete(id: Int) {
         client.from("store")
             .delete {
