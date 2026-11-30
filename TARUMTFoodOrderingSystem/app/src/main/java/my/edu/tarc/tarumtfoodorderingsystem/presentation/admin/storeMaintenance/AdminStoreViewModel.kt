@@ -3,11 +3,15 @@ package my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.storeMaintenance
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.canteen.CanteenRepository
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.item.ItemRepository
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.menu.MenuRepository
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.store.StoreRepository
 
 data class StoreCanteenOption(
@@ -44,7 +48,9 @@ data class AdminStoreUiState(
 
 class AdminStoreViewModel(
     private val canteenRepository: CanteenRepository,
-    private val storeRepository: StoreRepository
+    private val storeRepository: StoreRepository,
+    private val menuRepository: MenuRepository,
+    private val itemRepository: ItemRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AdminStoreUiState(isLoading = true))
@@ -59,17 +65,41 @@ class AdminStoreViewModel(
 
         viewModelScope.launch {
             try {
-                val canteens = canteenRepository.getAll().map {
-                    StoreCanteenOption(it.canteenId, it.canteenName)
-                }
+                val canteens: List<StoreCanteenOption>
+                val stores: List<AdminStoreItem>
 
-                val stores = storeRepository.getAll().map {
-                    AdminStoreItem(
-                        id = it.storeId,
-                        canteenId = it.canteenId,
-                        name = it.storeName,
-                        imageUri = it.image
-                    )
+                coroutineScope {
+                    val canteenJob = async { canteenRepository.getAll() }
+                    val storeJob = async { storeRepository.getAll() }
+                    val menuJob = async { menuRepository.getAll() }
+                    val itemJob = async { itemRepository.getAll() }
+
+                    val storeIdByMenuId = menuJob.await()
+                        .associate { it.menuId to it.storeId }
+
+                    val itemsByStore = itemJob.await()
+                        .groupBy { storeIdByMenuId[it.menuId] }
+
+                    canteens = canteenJob.await().map {
+                        StoreCanteenOption(it.canteenId, it.canteenName)
+                    }
+
+                    stores = storeJob.await().map { store ->
+                        val storeItems = itemsByStore[store.storeId].orEmpty()
+
+                        AdminStoreItem(
+                            id = store.storeId,
+                            canteenId = store.canteenId,
+                            name = store.storeName,
+                            foodCount = storeItems.count {
+                                it.itemType.equals("FOOD", ignoreCase = true)
+                            },
+                            beverageCount = storeItems.count {
+                                it.itemType.equals("BEVERAGE", ignoreCase = true)
+                            },
+                            imageUri = store.image
+                        )
+                    }
                 }
 
                 _uiState.update { state ->
@@ -113,39 +143,6 @@ class AdminStoreViewModel(
                 state
             } else {
                 state.copy(selectedCanteenId = canteenId)
-            }
-        }
-    }
-
-    // Temporary: replaced by the Edit Store backend, which will upload the
-    // image and handle failures itself.
-    fun updateStore(storeId: Int, name: String, imageUri: String) {
-        viewModelScope.launch {
-            try {
-                storeRepository.update(storeId, name, imageUri)
-                loadAll()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(errorMessage = "Unable to update the store.")
-                }
-            }
-        }
-    }
-
-    // Temporary: see updateStore.
-    fun deleteStore(storeId: Int) {
-        viewModelScope.launch {
-            try {
-                storeRepository.delete(storeId)
-                loadAll()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(errorMessage = "Unable to delete the store.")
-                }
             }
         }
     }

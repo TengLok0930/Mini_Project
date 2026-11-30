@@ -2,13 +2,17 @@ package my.edu.tarc.tarumtfoodorderingsystem.data.supabase.item
 
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Order
 
 interface ItemRepository {
     suspend fun getAll(): List<Item>
     suspend fun getById(id: Int): Item?
+    suspend fun getByMenuIds(menuIds: List<Int>): List<Item>
     suspend fun insert(item: NewItem)
+    suspend fun update(id: Int, name: String, category: String, price: Double, stock: Int, image: String?)
     suspend fun updatePrice(id: Int, price: Double)
     suspend fun updateStock(id: Int, stock: Int)
+    suspend fun updateImage(id: Int, image: String?)
     suspend fun delete(id: Int)
 }
 
@@ -23,34 +27,71 @@ class ItemRepositoryImpl (
 
     override suspend fun getById(id: Int): Item? =
         client.from("item")
-            .select { filter { eq("id", id) } }
+            .select { filter { eq("itemid", id) } }
             .decodeSingleOrNull<Item>()
+
+    override suspend fun getByMenuIds(menuIds: List<Int>): List<Item> {
+        if (menuIds.isEmpty()) return emptyList()
+        return client.from("item")
+            .select {
+                filter { isIn("menuid", menuIds) }
+                order("itemname", Order.ASCENDING)
+            }
+            .decodeList<Item>()
+    }
 
     override suspend fun insert(item: NewItem) {
         client.from("item")
             .insert(item)
     }
 
+    override suspend fun update(
+        id: Int,
+        name: String,
+        category: String,
+        price: Double,
+        stock: Int,
+        image: String?
+    ) {
+        client.from("item")
+            .update(
+                {
+                    set("itemname", name)
+                    set("itemcategory", category)
+                    set("unitprice", price)
+                    set("stock", stock)
+                    set("image", image)
+                }
+            ) {
+                filter { eq("itemid", id) }
+            }
+    }
+
     override suspend fun updatePrice(id: Int, price: Double) {
         client.from("item")
-            .update({ set("unitPrice", price) }) {
-                filter { eq("id", id) }
+            .update({ set("unitprice", price) }) {
+                filter { eq("itemid", id) }
             }
     }
 
     override suspend fun updateStock(id: Int, stock: Int) {
         client.from("item")
             .update({ set("stock", stock) }) {
-                filter { eq("id", id) }
+                filter { eq("itemid", id) }
             }
     }
 
-    // image update here
+    override suspend fun updateImage(id: Int, image: String?) {
+        client.from("item")
+            .update({ set("image", image) }) {
+                filter { eq("itemid", id) }
+            }
+    }
 
     override suspend fun delete(id: Int) {
         client.from("item")
             .delete {
-                filter { eq("id", id) }
+                filter { eq("itemid", id) }
             }
     }
 }

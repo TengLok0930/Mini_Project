@@ -2,12 +2,10 @@ package my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.menuMaintenance.
 
 sealed interface AdminAddItemAction {
 
+    data object RetryStoresClicked : AdminAddItemAction
+
     data class NameChanged(
         val value: String
-    ) : AdminAddItemAction
-
-    data class StoreSelected(
-        val storeId: Int
     ) : AdminAddItemAction
 
     data class CategoryChanged(

@@ -86,22 +86,41 @@ fun AdminMenuScreen(
                             stores = uiState.stores,
                             selectedStore = selectedStore,
                             onStoreSelected = { storeId ->
-                                onAction(
-                                    AdminMenuAction.StoreSelected(
-                                        storeId = storeId
-                                    )
-                                )
+                                onAction(AdminMenuAction.StoreSelected(storeId = storeId))
                             }
                         )
                     }
                 }
 
+                uiState.errorMessage?.let { message ->
+                    item(key = "error", contentType = "message") {
+                        Column {
+                            Text(
+                                text = message,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.error
+                            )
+                            TextButton(
+                                onClick = { onAction(AdminMenuAction.RetryClicked) }
+                            ) { Text("Retry") }
+                        }
+                    }
+                }
+
                 if (selectedStore == null) {
-                    if (uiState.stores.isEmpty()) {
-                        item(
-                            key = "no_stores",
-                            contentType = "message"
-                        ) {
+                    if (uiState.isLoadingStores) {
+                        item(key = "loading_stores", contentType = "loading") {
+                            Box(
+                                modifier = Modifier
+                                    .fillParentMaxWidth()
+                                    .padding(vertical = 48.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator()
+                            }
+                        }
+                    } else if (uiState.stores.isEmpty() && uiState.errorMessage == null) {
+                        item(key = "no_stores", contentType = "message") {
                             Text(
                                 text = "No stores available. " +
                                         "Create a store before adding menu items.",
@@ -111,27 +130,17 @@ fun AdminMenuScreen(
                         }
                     }
                 } else {
-                    item(
-                        key = "create_menu_item",
-                        contentType = "action"
-                    ) {
+                    item(key = "create_menu_item", contentType = "action") {
                         AppActionButton(
                             title = "+ Create menu item",
-                            onClick = {
-                                onAction(
-                                    AdminMenuAction.CreateMenuItemClicked
-                                )
-                            },
+                            onClick = { onAction(AdminMenuAction.CreateMenuItemClicked) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 6.dp)
                         )
                     }
 
-                    item(
-                        key = "published_heading",
-                        contentType = "heading"
-                    ) {
+                    item(key = "published_heading", contentType = "heading") {
                         Text(
                             text = "Published items",
                             style = MaterialTheme.typography.titleLarge,
@@ -141,11 +150,19 @@ fun AdminMenuScreen(
                         )
                     }
 
-                    if (groupedItems.isEmpty()) {
-                        item(
-                            key = "no_menu_items",
-                            contentType = "message"
-                        ) {
+                    if (uiState.isLoadingItems) {
+                        item(key = "loading_items", contentType = "loading") {
+                            Box(
+                                modifier = Modifier
+                                    .fillParentMaxWidth()
+                                    .padding(vertical = 48.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator()
+                            }
+                        }
+                    } else if (groupedItems.isEmpty()) {
+                        item(key = "no_menu_items", contentType = "message") {
                             Text(
                                 text = "No published menu items for this store.",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -207,15 +224,10 @@ fun AdminMenuScreen(
             },
             confirmButton = {
                 TextButton(
-                    onClick = {
-                        onAction(AdminMenuAction.ConfirmRemoveClicked)
-                    },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = colors.error
-                    )
-                ) {
-                    Text("Remove")
-                }
+                    enabled = !uiState.isRemoving,
+                    onClick = { onAction(AdminMenuAction.ConfirmRemoveClicked) },
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.error)
+                ) { Text(if (uiState.isRemoving) "Removing…" else "Remove") }
             },
             dismissButton = {
                 TextButton(

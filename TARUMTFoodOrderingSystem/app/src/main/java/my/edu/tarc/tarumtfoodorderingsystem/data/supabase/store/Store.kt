@@ -12,7 +12,9 @@ data class Store (
     @SerialName("storename")
     val storeName: String,
     val owner: Int? = null,
-    val image: String? = null
+    val image: String? = null,
+    @SerialName("isavailable")
+    val isAvailable: Boolean = true
 )
 
 @Serializable

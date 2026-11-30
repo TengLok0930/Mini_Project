@@ -22,8 +22,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.menuMaintenance.AdminMenuStoreOption
-import my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.menuMaintenance.adminMenuSampleState
 import my.edu.tarc.tarumtfoodorderingsystem.ui.components.AppActionButton
 import my.edu.tarc.tarumtfoodorderingsystem.ui.components.AppFieldLabel
 import my.edu.tarc.tarumtfoodorderingsystem.ui.components.AppTopBar
@@ -37,7 +35,7 @@ fun AdminAddItemScreen(
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
 
-    val enabled = uiState.pendingItem == null
+    val enabled = !uiState.isSaving && uiState.published == null
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -45,7 +43,7 @@ fun AdminAddItemScreen(
         topBar = {
             AppTopBar(
                 title = "Menu Maintenance",
-                subtitle = uiState.selectedStore?.displayName,
+                subtitle = uiState.store?.displayName,
                 onBackClick = {
                     focusManager.clearFocus()
                     onAction(AdminAddItemAction.BackClicked)
@@ -86,29 +84,6 @@ fun AdminAddItemScreen(
                         onValueChange = {
                             onAction(
                                 AdminAddItemAction.NameChanged(it)
-                            )
-                        }
-                    )
-
-                    AddItemDropdown(
-                        label = "Linked Store",
-                        selectedText = uiState.selectedStore
-                            ?.displayName
-                            .orEmpty(),
-                        placeholder = "Choose Store",
-                        options = uiState.stores,
-                        optionText = { store ->
-                            store.displayName
-                                     },
-                        error = uiState.storeError,
-                        enabled = enabled,
-                        onSelected = { store ->
-                            focusManager.clearFocus()
-
-                            onAction(
-                                AdminAddItemAction.StoreSelected(
-                                    storeId = store.id
-                                )
                             )
                         }
                     )
@@ -205,8 +180,7 @@ fun AdminAddItemScreen(
                                     .clip(RoundedCornerShape(18.dp))
                                     .background(Color.White)
                                     .clickable(
-                                        enabled = enabled &&
-                                                !uiState.isReadingImage,
+                                        enabled = enabled && !uiState.isReadingImage && uiState.store != null,
                                         role = Role.Button,
                                         onClickLabel = "Choose menu item image"
                                     ) {
@@ -253,8 +227,7 @@ fun AdminAddItemScreen(
                                 uiState.imageError != null
                             ) {
                                 TextButton(
-                                    enabled = enabled &&
-                                            !uiState.isReadingImage,
+                                    enabled = enabled && !uiState.isReadingImage && uiState.store != null,
                                     onClick = {
                                         onAction(
                                             AdminAddItemAction.RemoveImageClicked
@@ -274,6 +247,29 @@ fun AdminAddItemScreen(
                             color = colors.error
                         )
                     }
+
+                    uiState.loadError?.let { error ->
+                        Column {
+                            Text(
+                                text = error,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.error
+                            )
+                            TextButton(
+                                onClick = {
+                                    onAction(AdminAddItemAction.RetryStoresClicked)
+                                }
+                            ) { Text("Retry") }
+                        }
+                    }
+
+                    uiState.submitError?.let { error ->
+                        Text(
+                            text = error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.error
+                        )
+                    }
                 }
 
                 AppActionButton(
@@ -282,7 +278,8 @@ fun AdminAddItemScreen(
                         focusManager.clearFocus()
                         onAction(AdminAddItemAction.PublishClicked)
                     },
-                    enabled = enabled && !uiState.isReadingImage,
+                    enabled = enabled && !uiState.isReadingImage && uiState.store != null,
+                    isLoading = uiState.isSaving,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(

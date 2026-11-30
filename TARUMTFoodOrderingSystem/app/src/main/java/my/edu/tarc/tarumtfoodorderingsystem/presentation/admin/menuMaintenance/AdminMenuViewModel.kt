@@ -1,9 +1,22 @@
 package my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.menuMaintenance
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.canteen.CanteenRepository
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.item.ItemImageStorage
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.item.ItemRepository
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.item.itemStoragePathFromPublicUrl
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.menu.MenuRepository
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.store.StoreRepository
+import kotlin.math.roundToInt
 
 data class AdminMenuStoreOption(
     val id: Int,
@@ -21,28 +34,25 @@ data class AdminMenuItem(
     val name: String,
     val category: String,
     val priceInSen: Int,
-    val isPublished: Boolean = true
+    val imageUrl: String? = null
 )
 
 data class AdminMenuUiState(
     val stores: List<AdminMenuStoreOption> = emptyList(),
     val menuItems: List<AdminMenuItem> = emptyList(),
     val selectedStoreId: Int? = null,
-    val pendingRemoval: AdminMenuItem? = null
+    val pendingRemoval: AdminMenuItem? = null,
+    val isLoadingStores: Boolean = true,
+    val isLoadingItems: Boolean = false,
+    val isRemoving: Boolean = false,
+    val errorMessage: String? = null
 ) {
     val selectedStore: AdminMenuStoreOption?
-        get() = stores.firstOrNull {
-            it.id == selectedStoreId
-        }
+        get() = stores.firstOrNull { it.id == selectedStoreId }
 
     val publishedItems: List<AdminMenuItem>
-        get() = if (selectedStore == null) {
-            emptyList()
-        } else {
-            menuItems.filter {
-                it.storeId == selectedStoreId && it.isPublished
-            }
-        }
+        get() = if (selectedStore == null) emptyList()
+        else menuItems.filter { it.storeId == selectedStoreId }
 
     val groupedPublishedItems: Map<String, List<AdminMenuItem>>
         get() = publishedItems.groupBy { item ->
@@ -50,32 +60,143 @@ data class AdminMenuUiState(
         }
 }
 
-class AdminMenuViewModel : ViewModel() {
+class AdminMenuViewModel(
+    private val storeRepository: StoreRepository,
+    private val canteenRepository: CanteenRepository,
+    private val menuRepository: MenuRepository,
+    private val itemRepository: ItemRepository,
+    private val imageStorage: ItemImageStorage
+) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(
-        adminMenuSampleState()
-    )
-
+    private val _uiState = MutableStateFlow(AdminMenuUiState())
     val uiState = _uiState.asStateFlow()
+
+
+    // menuId -> storeId, filled by loadStores().
+    private var storeIdByMenuId: Map<Int, Int> = emptyMap()
+    private var itemsJob: Job? = null
+
+    init {
+        loadStores()
+    }
+
+    fun loadStores() {
+        _uiState.update { it.copy(isLoadingStores = true, errorMessage = null) }
+
+        viewModelScope.launch {
+            try {
+                val (stores, canteens, menus) = coroutineScope {
+                    val s = async { storeRepository.getAll() }
+                    val c = async { canteenRepository.getAll() }
+                    val m = async { menuRepository.getAll() }
+                    Triple(s.await(), c.await(), m.await())
+                }
+
+                val canteenNames = canteens.associate { it.canteenId to it.canteenName }
+                storeIdByMenuId = menus.associate { it.menuId to it.storeId }
+
+                val options = stores
+                    .map {
+                        AdminMenuStoreOption(
+                            id = it.storeId,
+                            canteenId = it.canteenId,
+                            name = it.storeName,
+                            canteenName = canteenNames[it.canteenId].orEmpty()
+                        )
+                    }
+                    .sortedBy { it.displayName }
+
+                val keepSelected = _uiState.value.selectedStoreId
+                    ?.takeIf { id -> options.any { it.id == id } }
+
+                _uiState.update {
+                    it.copy(
+                        stores = options,
+                        selectedStoreId = keepSelected,
+                        isLoadingStores = false
+                    )
+                }
+
+                keepSelected?.let(::loadItems)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoadingStores = false,
+                        errorMessage = "Unable to load stores. " +
+                                "Check your connection and try again."
+                    )
+                }
+            }
+        }
+    }
+
+    // Call again after a menu item is created.
+    fun reloadSelectedStore() {
+        _uiState.value.selectedStoreId?.let(::loadItems)
+    }
+
+    private fun loadItems(storeId: Int) {
+        itemsJob?.cancel()
+        _uiState.update { it.copy(isLoadingItems = true, errorMessage = null) }
+
+        itemsJob = viewModelScope.launch {
+            try {
+                val menuIds = storeIdByMenuId
+                    .filterValues { it == storeId }
+                    .keys
+                    .toList()
+
+                val items = itemRepository.getByMenuIds(menuIds).map {
+                    AdminMenuItem(
+                        id = it.itemId,
+                        storeId = storeIdByMenuId[it.menuId] ?: storeId,
+                        name = it.itemName,
+                        category = it.itemCategory,
+                        priceInSen = (it.unitPrice * 100).roundToInt(),
+                        imageUrl = it.image
+                    )
+                }
+
+                _uiState.update { state ->
+                    if (state.selectedStoreId != storeId) {
+                        state
+                    } else {
+                        state.copy(menuItems = items, isLoadingItems = false)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoadingItems = false,
+                        errorMessage = "Unable to load menu items. " +
+                                "Check your connection and try again."
+                    )
+                }
+            }
+        }
+    }
 
     fun onAction(action: AdminMenuAction) {
         when (action) {
-            is AdminMenuAction.StoreSelected -> {
-                selectStore(action.storeId)
-            }
+            is AdminMenuAction.StoreSelected -> selectStore(action.storeId)
 
-            is AdminMenuAction.RemoveMenuItemClicked -> {
-                requestRemoval(action.menuItemId)
-            }
+            is AdminMenuAction.RemoveMenuItemClicked -> requestRemoval(action.menuItemId)
 
-            AdminMenuAction.ConfirmRemoveClicked -> {
-                removeSelectedItem()
-            }
+            AdminMenuAction.ConfirmRemoveClicked -> removeSelectedItem()
 
             AdminMenuAction.DismissRemoveClicked -> {
-                _uiState.update {
-                    it.copy(pendingRemoval = null)
+                if (!_uiState.value.isRemoving) {
+                    _uiState.update { it.copy(pendingRemoval = null) }
                 }
+            }
+
+            AdminMenuAction.RetryClicked -> {
+                if (_uiState.value.selectedStoreId == null) loadStores()
+                else reloadSelectedStore()
             }
 
             // Handled by AdminMenuRoute.
@@ -85,168 +206,64 @@ class AdminMenuViewModel : ViewModel() {
     }
 
     private fun selectStore(storeId: Int) {
-        _uiState.update { state ->
-            if (state.stores.none { it.id == storeId }) {
-                state
-            } else {
-                state.copy(
-                    selectedStoreId = storeId,
-                    pendingRemoval = null
-                )
-            }
+        val state = _uiState.value
+        if (state.stores.none { it.id == storeId } || state.isRemoving) return
+
+        _uiState.update {
+            it.copy(
+                selectedStoreId = storeId,
+                menuItems = emptyList(),
+                pendingRemoval = null
+            )
         }
+        loadItems(storeId)
     }
 
     private fun requestRemoval(menuItemId: Int) {
         _uiState.update { state ->
             state.copy(
-                pendingRemoval = state.publishedItems.firstOrNull {
-                    it.id == menuItemId
-                }
+                pendingRemoval = state.publishedItems.firstOrNull { it.id == menuItemId }
             )
         }
     }
 
     private fun removeSelectedItem() {
-        _uiState.update { state ->
-            val item = state.pendingRemoval
+        val state = _uiState.value
+        val item = state.pendingRemoval ?: return
+        if (state.isRemoving) return
 
-            if (
-                item == null ||
-                item.storeId != state.selectedStoreId
-            ) {
-                state.copy(pendingRemoval = null)
-            } else {
-                state.copy(
-                    menuItems = state.menuItems.filterNot {
-                        it.id == item.id
-                    },
-                    pendingRemoval = null
-                )
+        if (item.storeId != state.selectedStoreId) {
+            _uiState.update { it.copy(pendingRemoval = null) }
+            return
+        }
+
+        _uiState.update { it.copy(isRemoving = true, errorMessage = null) }
+
+        viewModelScope.launch {
+            try {
+                itemRepository.delete(item.id)
+                itemStoragePathFromPublicUrl(item.imageUrl)
+                    ?.let { path -> runCatching { imageStorage.delete(path) } }
+
+                _uiState.update { s ->
+                    s.copy(
+                        menuItems = s.menuItems.filterNot { it.id == item.id },
+                        pendingRemoval = null,
+                        isRemoving = false
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        pendingRemoval = null,
+                        isRemoving = false,
+                        errorMessage = "Unable to remove \"${item.name}\": " +
+                                "${e::class.simpleName}: ${e.message}"
+                    )
+                }
             }
         }
     }
-}
-
-/**
- * Frontend sample data shared with the screen previews.
- * Replace with repository data when persistence is implemented.
- */
-internal fun adminMenuSampleState(): AdminMenuUiState {
-    return AdminMenuUiState(
-        stores = listOf(
-            AdminMenuStoreOption(
-                id = 1,
-                canteenId = 1,
-                name = "Chicken Rice",
-                canteenName = "Yum Yum Cafeteria"
-            ),
-            AdminMenuStoreOption(
-                id = 2,
-                canteenId = 1,
-                name = "Noodles",
-                canteenName = "Yum Yum Cafeteria"
-            ),
-            AdminMenuStoreOption(
-                id = 3,
-                canteenId = 1,
-                name = "Mamak Food",
-                canteenName = "Yum Yum Cafeteria"
-            ),
-            AdminMenuStoreOption(
-                id = 6,
-                canteenId = 2,
-                name = "Western Food",
-                canteenName = "Red Bricks Cafeteria"
-            ),
-            AdminMenuStoreOption(
-                id = 8,
-                canteenId = 3,
-                name = "Claypot Rice",
-                canteenName = "Heritage Kitchen"
-            )
-        ),
-        menuItems = listOf(
-            // Chicken Rice · Yum Yum Cafeteria
-            AdminMenuItem(
-                id = 1,
-                storeId = 1,
-                name = "Chicken Rice",
-                category = "Rice",
-                priceInSen = 650
-            ),
-            AdminMenuItem(
-                id = 2,
-                storeId = 1,
-                name = "Chicken Chop Rice",
-                category = "Rice",
-                priceInSen = 750
-            ),
-            AdminMenuItem(
-                id = 3,
-                storeId = 1,
-                name = "Ipoh Hor Fun",
-                category = "Noodle",
-                priceInSen = 700
-            ),
-            AdminMenuItem(
-                id = 4,
-                storeId = 1,
-                name = "Curry Mee",
-                category = "Noodle",
-                priceInSen = 700
-            ),
-
-            // Noodles · Yum Yum Cafeteria
-            AdminMenuItem(
-                id = 5,
-                storeId = 2,
-                name = "Wantan Mee",
-                category = "Noodle",
-                priceInSen = 650
-            ),
-            AdminMenuItem(
-                id = 6,
-                storeId = 2,
-                name = "Pan Mee",
-                category = "Noodle",
-                priceInSen = 700
-            ),
-
-            // Mamak Food · Yum Yum Cafeteria
-            AdminMenuItem(
-                id = 7,
-                storeId = 3,
-                name = "Nasi Goreng",
-                category = "Rice",
-                priceInSen = 650
-            ),
-            AdminMenuItem(
-                id = 8,
-                storeId = 3,
-                name = "Teh Tarik",
-                category = "Beverage",
-                priceInSen = 250
-            ),
-
-            // Western Food · Red Bricks Cafeteria
-            AdminMenuItem(
-                id = 9,
-                storeId = 6,
-                name = "Chicken Chop",
-                category = "Western",
-                priceInSen = 1200
-            ),
-            AdminMenuItem(
-                id = 10,
-                storeId = 6,
-                name = "Fish and Chips",
-                category = "Western",
-                priceInSen = 1350
-            )
-
-            // Claypot Rice intentionally has no items
-            // so you can test the empty state.
-        )
-    )
 }

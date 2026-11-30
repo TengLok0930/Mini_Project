@@ -4,6 +4,8 @@ sealed interface AdminMenuAction {
 
     data object BackClicked : AdminMenuAction
 
+    data object RetryClicked : AdminMenuAction
+
     data class StoreSelected(
         val storeId: Int
     ) : AdminMenuAction
