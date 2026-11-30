@@ -159,6 +159,10 @@ fun AdminSaveReportScreen(
                             color = colors.onSurfaceVariant
                         )
                     }
+
+                    uiState.errorMessage?.let {
+                        Text(text = it, style = MaterialTheme.typography.bodySmall, color = colors.error)
+                    }
                 }
 
                 Button(

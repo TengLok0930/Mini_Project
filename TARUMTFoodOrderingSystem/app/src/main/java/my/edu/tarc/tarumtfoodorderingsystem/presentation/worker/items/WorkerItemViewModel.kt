@@ -2,13 +2,17 @@ package my.edu.tarc.tarumtfoodorderingsystem.presentation.worker.items
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
-import my.edu.tarc.tarumtfoodorderingsystem.presentation.worker.orders.pendingOrders.WorkerPendingOrderUiState
+import kotlinx.coroutines.launch
+import my.edu.tarc.tarumtfoodorderingsystem.data.local.UserPreferencesRepository
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.canteen.CanteenRepository
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.item.ItemRepository
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.store.StoreRepository
+import kotlin.math.roundToLong
 
 data class WorkerMenuItem(
     val id: Int,
@@ -23,156 +27,163 @@ data class WorkerMenuItem(
 }
 
 data class WorkerItemUiState(
-    val storeId: Int,
-    val storeName: String,
-    val canteenName: String,
+    val storeId: Int = 0,
+    val storeName: String = "",
+    val canteenName: String = "",
     val items: List<WorkerMenuItem> = emptyList(),
-    val showLogoutDialog: Boolean = false
+    val searchQuery: String = "",
+    val isLoading: Boolean = true,
+    val errorMessage: String? = null
 ) {
     val storeSubtitle: String
-        get() = listOf(
-            storeName,
-            canteenName
-        )
+        get() = listOf(storeName, canteenName)
             .filter { it.isNotBlank() }
             .joinToString(" · ")
+
+    val visibleItems: List<WorkerMenuItem>
+        get() {
+            val query = searchQuery.trim()
+            return if (query.isEmpty()) {
+                items
+            } else {
+                items.filter { it.name.contains(query, ignoreCase = true) }
+            }
+        }
 }
 
-private data class WorkerItemLocalState(
-    val items: List<WorkerMenuItem>,
-    val showLogoutDialog: Boolean = false
-)
-
 class WorkerItemViewModel(
-    private val sharedState: StateFlow<WorkerPendingOrderUiState>
+    private val userPreferencesRepository: UserPreferencesRepository,
+    private val storeRepository: StoreRepository,
+    private val canteenRepository: CanteenRepository,
+    private val itemRepository: ItemRepository
 ) : ViewModel() {
 
-    private val localState = MutableStateFlow(
-        WorkerItemLocalState(
-            items = workerMenuSampleData(
-                storeId = sharedState.value.storeId
-            )
-        )
-    )
+    private val _uiState = MutableStateFlow(WorkerItemUiState())
+    val uiState = _uiState.asStateFlow()
 
-    val uiState: StateFlow<WorkerItemUiState> = combine(
-        sharedState,
-        localState
-    ) { shared, local ->
-        buildUiState(
-            shared = shared,
-            local = local
-        )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = buildUiState(
-            shared = sharedState.value,
-            local = localState.value
-        )
-    )
+    init {
+        load()
+    }
 
-    fun onAction(
-        action: WorkerItemAction
-    ) {
+    fun onAction(action: WorkerItemAction) {
         when (action) {
+            WorkerItemAction.RetryClicked -> load()
+
             WorkerItemAction.OrdersClicked,
             WorkerItemAction.CompletedOrdersClicked,
             WorkerItemAction.ProfileClicked,
-            is WorkerItemAction.EditItemClicked -> {
-                // Navigation is handled by WorkerItemRoute.
+            is WorkerItemAction.EditItemClicked -> Unit
+            is WorkerItemAction.SearchChanged -> _uiState.update {it.copy(searchQuery = action.query) }
+        }
+    }
+
+    private fun load() {
+        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+
+        viewModelScope.launch {
+            try {
+                val workerId = userPreferencesRepository.userId.first() ?: 0
+
+                if (workerId <= 0) {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = "Your session has expired. " +
+                                    "Please log out and sign in again."
+                        )
+                    }
+                    return@launch
+                }
+
+                val store = storeRepository.getByOwner(workerId)
+
+                if (store == null) {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = "No store is linked to this account."
+                        )
+                    }
+                    return@launch
+                }
+
+                val canteenName = canteenRepository.getAll()
+                    .firstOrNull { it.canteenId == store.canteenId }
+                    ?.canteenName
+                    .orEmpty()
+
+                val items = itemRepository.getStoreItemSummaries(store.storeId).map {
+                    WorkerMenuItem(
+                        id = it.itemId,
+                        storeId = store.storeId,
+                        name = it.itemName,
+                        priceInSen = (it.unitPrice * 100).roundToLong(),
+                        availableQuantity = it.stock,
+                        soldQuantity = it.sold
+                    )
+                }
+
+                _uiState.update {
+                    it.copy(
+                        storeId = store.storeId,
+                        storeName = store.storeName,
+                        canteenName = canteenName,
+                        items = items,
+                        isLoading = false
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = "Unable to load items. " +
+                                "Check your connection and try again."
+                    )
+                }
             }
         }
     }
 
-    private fun buildUiState(
-        shared: WorkerPendingOrderUiState,
-        local: WorkerItemLocalState
-    ): WorkerItemUiState {
-        return WorkerItemUiState(
-            storeId = shared.storeId,
-            storeName = shared.storeName,
-            canteenName = shared.canteenName,
-            items = local.items.filter { item ->
-                item.storeId == shared.storeId
-            },
-            showLogoutDialog = local.showLogoutDialog
-        )
-    }
+    fun findItem(itemId: Int): WorkerMenuItem? =
+        _uiState.value.items.firstOrNull { it.id == itemId }
 
-    fun findItem(
-        itemId: Int
-    ): WorkerMenuItem? {
-        val storeId = sharedState.value.storeId
-
-        return localState.value.items.firstOrNull { item ->
-            item.id == itemId &&
-                    item.storeId == storeId
-        }
-    }
-
-    fun updateItem(
+    suspend fun updateItem(
         itemId: Int,
         priceInSen: Long,
         availableQuantity: Int
     ): Boolean {
-        if (priceInSen <= 0L || availableQuantity < 0) {
-            return false
+        if (priceInSen <= 0L || availableQuantity < 0) return false
+
+        val existing = findItem(itemId) ?: return false
+
+        return try {
+            itemRepository.updatePriceAndStock(
+                id = itemId,
+                price = priceInSen / 100.0,
+                stock = availableQuantity
+            )
+
+            replaceItem(
+                existing.copy(
+                    priceInSen = priceInSen,
+                    availableQuantity = availableQuantity
+                )
+            )
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
         }
+    }
 
-        val existingItem = findItem(
-            itemId = itemId
-        ) ?: return false
-
-        localState.update { state ->
+    private fun replaceItem(updated: WorkerMenuItem) {
+        _uiState.update { state ->
             state.copy(
-                items = state.items.map { item ->
-                    if (
-                        item.id == existingItem.id &&
-                        item.storeId == existingItem.storeId
-                    ) {
-                        item.copy(
-                            priceInSen = priceInSen,
-                            availableQuantity = availableQuantity
-                        )
-                    } else {
-                        item
-                    }
-                }
+                items = state.items.map { if (it.id == updated.id) updated else it }
             )
         }
-
-        return true
     }
-}
-
-private fun workerMenuSampleData(
-    storeId: Int
-): List<WorkerMenuItem> {
-    return listOf(
-        WorkerMenuItem(
-            id = 1,
-            storeId = storeId,
-            name = "Chicken Rice",
-            priceInSen = 650L,
-            availableQuantity = 124,
-            soldQuantity = 362
-        ),
-        WorkerMenuItem(
-            id = 2,
-            storeId = storeId,
-            name = "Chicken Chop Rice",
-            priceInSen = 750L,
-            availableQuantity = 110,
-            soldQuantity = 210
-        ),
-        WorkerMenuItem(
-            id = 3,
-            storeId = storeId,
-            name = "Ipoh Hor Fun",
-            priceInSen = 700L,
-            availableQuantity = 20,
-            soldQuantity = 152
-        )
-    )
 }

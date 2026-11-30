@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.io.IOException
@@ -50,19 +51,29 @@ class UserPreferencesRepository(
         }
         .distinctUntilChanged()
 
-    suspend fun saveLogin(role: String) {
+    val userId: Flow<Int?> = preferencesFlow
+        .map { preferences -> preferences[Keys.USER_ID] }
+        .distinctUntilChanged()
+
+    suspend fun saveLogin(role: String, userId: Int? = null) {
         require(role in VALID_ROLES) {
             "Unsupported role: $role"
         }
 
         dataStore.edit { preferences ->
             preferences[Keys.USER_ROLE] = role
+            if (userId != null) {
+                preferences[Keys.USER_ID] = userId
+            } else {
+                preferences.remove(Keys.USER_ID)
+            }
         }
     }
 
     suspend fun clearLogin() {
         dataStore.edit { preferences ->
             preferences.remove(Keys.USER_ROLE)
+            preferences.remove(Keys.USER_ID)
         }
     }
 
@@ -74,6 +85,7 @@ class UserPreferencesRepository(
 
     private object Keys {
         val USER_ROLE = stringPreferencesKey("user_role")
+        val USER_ID = intPreferencesKey("user_id")
         val IS_DARK_THEME = booleanPreferencesKey("is_dark_theme")
     }
 

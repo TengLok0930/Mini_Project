@@ -4,8 +4,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -15,13 +21,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.math.BigDecimal
 import java.util.Locale
 import my.edu.tarc.tarumtfoodorderingsystem.ui.components.AppTopBar
 import my.edu.tarc.tarumtfoodorderingsystem.ui.components.WorkerNavigationTab
 import my.edu.tarc.tarumtfoodorderingsystem.ui.components.WorkerNavigationTabItem
+import my.edu.tarc.tarumtfoodorderingsystem.R
 
 @Composable
 fun WorkerItemScreen(
@@ -88,6 +99,17 @@ fun WorkerItemScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                if (uiState.items.isNotEmpty() || uiState.searchQuery.isNotEmpty()) {
+                    item(key = "search", contentType = "search") {
+                        WorkerItemSearchField(
+                            query = uiState.searchQuery,
+                            onQueryChanged = { query ->
+                                onAction(WorkerItemAction.SearchChanged(query))
+                            }
+                        )
+                    }
+                }
+
                 item(
                     key = "menu_heading",
                     contentType = "heading"
@@ -103,34 +125,72 @@ fun WorkerItemScreen(
                     )
                 }
 
-                if (uiState.items.isEmpty()) {
-                    item(
-                        key = "menu_empty",
-                        contentType = "message"
-                    ) {
+                if (uiState.isLoading) {
+                    item(key = "loading", contentType = "loading") {
+                        Box(
+                            modifier = Modifier
+                                .fillParentMaxWidth()
+                                .padding(vertical = 48.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                }
+
+                uiState.errorMessage?.let { message ->
+                    item(key = "error", contentType = "message") {
+                        Column {
+                            Text(
+                                text = message,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.error
+                            )
+                            TextButton(
+                                onClick = { onAction(WorkerItemAction.RetryClicked) }
+                            ) { Text("Retry") }
+                        }
+                    }
+                }
+
+                if (
+                    uiState.items.isEmpty() &&
+                    !uiState.isLoading &&
+                    uiState.errorMessage == null
+                ) {
+                    item(key = "menu_empty", contentType = "message") {
                         WorkerItemEmptyCard()
                     }
                 }
 
-                items(
-                    items = uiState.items,
-                    key = { item ->
-                        item.id
-                    },
-                    contentType = {
-                        "menu_item"
+                if (
+                    uiState.items.isNotEmpty() &&
+                    uiState.visibleItems.isEmpty()
+                ) {
+                    item(key = "search_empty", contentType = "message") {
+                        Text(
+                            text = "No items match \"${uiState.searchQuery.trim()}\".",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant
+                        )
                     }
-                ) { item ->
-                    WorkerMenuItemCard(
-                        item = item,
-                        onEditClick = {
-                            onAction(
-                                WorkerItemAction.EditItemClicked(
-                                    itemId = item.id
+                }
+
+                if (uiState.visibleItems.isNotEmpty()) {
+                    items(
+                        items = uiState.visibleItems,
+                        key = { item -> "menu_item:${item.id}" },
+                        contentType = { "menu_item" }
+                    ) { item ->
+                        WorkerMenuItemCard(
+                            item = item,
+                            onEditClick = {
+                                onAction(
+                                    WorkerItemAction.EditItemClicked(item.id)
                                 )
-                            )
-                        }
-                    )
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -296,6 +356,61 @@ private fun WorkerItemEmptyCard() {
             )
         }
     }
+}
+
+@Composable
+private fun WorkerItemSearchField(
+    query: String,
+    onQueryChanged: (String) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChanged,
+        modifier = Modifier.fillMaxWidth(),
+        placeholder = {
+            Text("Search items")
+        },
+        leadingIcon = {
+            Icon(
+                painter = painterResource(R.drawable.search_40px),
+                contentDescription = null
+            )
+        },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(
+                    onClick = {
+                        onQueryChanged("")
+                    }
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.close_40px),
+                        contentDescription = "Clear search"
+                    )
+                }
+            }
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(16.dp),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Text,
+            imeAction = ImeAction.Search
+        ),
+        keyboardActions = KeyboardActions(
+            onSearch = {
+                keyboardController?.hide()
+            }
+        ),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = colors.surfaceVariant,
+            unfocusedContainerColor = colors.surfaceVariant,
+            focusedBorderColor = Color.Transparent,
+            unfocusedBorderColor = Color.Transparent
+        )
+    )
 }
 
 private fun formatWorkerItemPrice(

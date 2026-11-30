@@ -18,6 +18,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -48,6 +49,7 @@ import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.item.ItemRepository
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.item.ItemRepositoryImpl
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.menu.MenuRepository
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.menu.MenuRepositoryImpl
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.report.ReportRepositoryImpl
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.store.StoreImageStorageImpl
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.store.StoreRepository
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.store.StoreRepositoryImpl
@@ -254,16 +256,8 @@ object AppRoutes {
     // Sales Reporting Side
     const val SALES_REPORTING = "sales_reporting"
 
-    const val ADMIN_REPORT_DETAILS =
-        "admin_report_details/{storeId}/{startDateMillis}/{endDateMillis}"
-
-    fun adminReportDetails(
-        storeId: Int,
-        startDateMillis: Long,
-        endDateMillis: Long
-    ): String {
-        return "admin_report_details/$storeId/$startDateMillis/$endDateMillis"
-    }
+    const val ADMIN_REPORT_DETAILS = "admin_report_details/{reportId}"
+    fun adminReportDetails(reportId: Int) = "admin_report_details/$reportId"
 
     const val ADMIN_SAVE_REPORT =
         "admin_save_report/{storeId}/{startDateMillis}/{endDateMillis}"
@@ -276,16 +270,8 @@ object AppRoutes {
         return "admin_save_report/$storeId/$startDateMillis/$endDateMillis"
     }
 
-    const val ADMIN_EDIT_REPORT =
-        "admin_edit_report/{storeId}/{startDateMillis}/{endDateMillis}"
-
-    fun adminEditReport(
-        storeId: Int,
-        startDateMillis: Long,
-        endDateMillis: Long
-    ): String {
-        return "admin_edit_report/$storeId/$startDateMillis/$endDateMillis"
-    }
+    const val ADMIN_EDIT_REPORT = "admin_edit_report/{reportId}"
+    fun adminEditReport(reportId: Int) = "admin_edit_report/$reportId"
 }
 
 // When implementing backend remember to delete authRepository, registrationService (they are placeholders for front end)
@@ -312,12 +298,13 @@ fun AppNavHost(
     val menuRepository = remember { MenuRepositoryImpl(SupabaseClient.supabase) }
     val itemRepository = remember { ItemRepositoryImpl(SupabaseClient.supabase) }
     val itemImageStorage = remember { ItemImageStorageImpl(SupabaseClient.supabase) }
+    val reportRepository = remember { ReportRepositoryImpl(SupabaseClient.supabase) }
 
     // Navigation helpers
-    fun navigateAfterLogin(role: TestLoginRole) {
+    fun navigateAfterLogin(role: TestLoginRole, userId: Int? = null) {
         scope.launch {
             try {
-                userPreferencesRepository.saveLogin(role.name)
+                userPreferencesRepository.saveLogin(role.name, userId)
             } catch (exception: IOException) {
                 Toast.makeText(
                     context,
@@ -534,7 +521,7 @@ fun AppNavHost(
                     }
                 },
                 onLoginSuccess = { role ->
-                    navigateAfterLogin(role)
+                    navigateAfterLogin(role, loginViewModel.uiState.value.loggedInUserId)
                 }
             )
         }
@@ -1503,7 +1490,10 @@ fun AppNavHost(
                 viewModelStoreOwner = workerEntry
             ) {
                 WorkerItemViewModel(
-                    sharedState = workerPendingOrderViewModel.uiState
+                    userPreferencesRepository = userPreferencesRepository,
+                    storeRepository = storeRepository,
+                    canteenRepository = canteenRepository,
+                    itemRepository = itemRepository
                 )
             }
 
@@ -1552,31 +1542,25 @@ fun AppNavHost(
                 )
             }
 
-            val workerPendingOrderViewModel:
-                    WorkerPendingOrderViewModel = viewModel(
-                viewModelStoreOwner = workerEntry
-            )
-
             val workerItemViewModel: WorkerItemViewModel = viewModel(
                 viewModelStoreOwner = workerEntry
             ) {
                 WorkerItemViewModel(
-                    sharedState = workerPendingOrderViewModel.uiState
+                    userPreferencesRepository = userPreferencesRepository,
+                    storeRepository = storeRepository,
+                    canteenRepository = canteenRepository,
+                    itemRepository = itemRepository
                 )
             }
 
-            val workerItemEditViewModel:
-                    WorkerItemEditViewModel = viewModel {
-                val sharedState =
-                    workerPendingOrderViewModel.uiState.value
+            val workerItemEditViewModel: WorkerItemEditViewModel = viewModel {
+                val itemState = workerItemViewModel.uiState.value
 
                 WorkerItemEditViewModel(
                     itemId = itemId,
-                    initialItem = workerItemViewModel.findItem(
-                        itemId = itemId
-                    ),
-                    storeName = sharedState.storeName,
-                    canteenName = sharedState.canteenName
+                    initialItem = workerItemViewModel.findItem(itemId),
+                    storeName = itemState.storeName,
+                    canteenName = itemState.canteenName
                 )
             }
 
@@ -1596,29 +1580,44 @@ fun AppNavHost(
         }
 
         composable(route = AppRoutes.WORKER_PROFILE) {
-            val workerEntry = remember(it) {
-                navController.getBackStackEntry(AppRoutes.WORKER)
+            val workerId by produceState<Int?>(initialValue = null) {
+                value = userPreferencesRepository.userId.first() ?: 0
             }
-            val workerPendingOrderViewModel: WorkerPendingOrderViewModel =
-                viewModel(viewModelStoreOwner = workerEntry)
 
-            val workerProfileViewModel: WorkerProfileViewModel = viewModel {
-                WorkerProfileViewModel(
-                    sharedState = workerPendingOrderViewModel.uiState
+            val id = workerId
+            if (id == null) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+            } else {
+                val workerProfileViewModel: WorkerProfileViewModel = viewModel(
+                    factory = viewModelFactory {
+                        initializer {
+                            WorkerProfileViewModel(
+                                userPreferencesRepository = userPreferencesRepository,
+                                workerRepository = workerRepository
+                            )
+                        }
+                    }
+                )
+
+                WorkerProfileRoute(
+                    viewModel = workerProfileViewModel,
+                    isDarkTheme = isDarkTheme,
+                    onDarkThemeChanged = onDarkThemeChanged,
+                    onNavigateBack = {
+                        navController.popBackStack()
+                    },
+                    onLogoutRequested = {
+                        logoutUser()
+                    }
                 )
             }
-
-            WorkerProfileRoute(
-                viewModel = workerProfileViewModel,
-                isDarkTheme = isDarkTheme,
-                onDarkThemeChanged = onDarkThemeChanged,
-                onNavigateBack = {
-                    navController.popBackStack()
-                },
-                onLogoutRequested = {
-                    logoutUser()
-                }
-            )
         }
 
         /////////////////////////////////////////////////////////
@@ -1858,11 +1857,11 @@ fun AppNavHost(
             AdminAddStoreRoute(
                 viewModel = adminAddStoreViewModel,
                 onNavigateBack = { navController.popBackStack() },
-                onStoreCreated = { workerEmail ->
+                onStoreCreated = { workerId, workerEmail ->
                     maintenanceViewModel.loadAll()
                     Toast.makeText(
                         context,
-                        "Store created. Worker email: $workerEmail",
+                        "Store created. ID: $workerId, e-mail: $workerEmail",
                         Toast.LENGTH_LONG
                     ).show()
                     navController.popBackStack()
@@ -2003,15 +2002,36 @@ fun AppNavHost(
         }
 
         // Sales Reporting side
-        composable(AppRoutes.SALES_REPORTING) {
-            val adminReportViewModel: AdminReportViewModel = viewModel()
+        composable(AppRoutes.SALES_REPORTING) { backStackEntry ->
+            val adminReportViewModel: AdminReportViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer {
+                        AdminReportViewModel(
+                            storeRepository = storeRepository,
+                            canteenRepository = canteenRepository,
+                            reportRepository = reportRepository
+                        )
+                    }
+                }
+            )
+
+            val reportSaved by backStackEntry.savedStateHandle
+                .getStateFlow("report_saved", false)
+                .collectAsStateWithLifecycle()
+
+            LaunchedEffect(reportSaved) {
+                if (reportSaved) {
+                    adminReportViewModel.clearDateRange()
+                    backStackEntry.savedStateHandle["report_saved"] = false
+                }
+            }
 
             AdminReportRoute(
                 viewModel = adminReportViewModel,
                 onNavigateBack = { navController.popBackStack() },
-                onNavigateToReportDetails = { storeId, start, end ->
+                onNavigateToReportDetails = { reportId ->
                     navController.navigate(
-                        AppRoutes.adminReportDetails(storeId, start, end)
+                        AppRoutes.adminReportDetails(reportId)
                     ) { launchSingleTop = true }
                 },
                 onNavigateToSaveReport = { storeId, start, end ->
@@ -2037,7 +2057,10 @@ fun AppNavHost(
                 AdminSaveReportViewModel(
                     storeId = arguments.getInt("storeId"),
                     startDateMillis = arguments.getLong("startDateMillis"),
-                    endDateMillis = arguments.getLong("endDateMillis")
+                    endDateMillis = arguments.getLong("endDateMillis"),
+                    reportRepository = reportRepository,
+                    storeRepository = storeRepository,
+                    canteenRepository = canteenRepository
                 )
             }
 
@@ -2053,6 +2076,10 @@ fun AppNavHost(
                         Toast.LENGTH_SHORT
                     ).show()
 
+                    navController.previousBackStackEntry
+                        ?.savedStateHandle
+                        ?.set("report_saved", true)
+
                     navController.popBackStack()
                 }
             )
@@ -2060,31 +2087,19 @@ fun AppNavHost(
 
         composable(
             route = AppRoutes.ADMIN_REPORT_DETAILS,
-            arguments = listOf(
-                navArgument("storeId") { type = NavType.IntType },
-                navArgument("startDateMillis") { type = NavType.LongType },
-                navArgument("endDateMillis") { type = NavType.LongType }
-            )
+            arguments = listOf(navArgument("reportId") { type = NavType.IntType })
         ) { backStackEntry ->
-            val arguments = requireNotNull(backStackEntry.arguments)
-
+            val reportId = requireNotNull(backStackEntry.arguments).getInt("reportId")
             val reportDetailViewModel: AdminReportDetailViewModel = viewModel {
                 AdminReportDetailViewModel(
-                    storeId = arguments.getInt("storeId"),
-                    startDateMillis = arguments.getLong("startDateMillis"),
-                    endDateMillis = arguments.getLong("endDateMillis")
+                    reportId, reportRepository, storeRepository, canteenRepository
                 )
             }
-
             AdminReportDetailRoute(
                 viewModel = reportDetailViewModel,
-                onNavigateBack = {
-                    navController.popBackStack()
-                },
-                onNavigateToEditReport = { storeId, start, end ->
-                    navController.navigate(
-                        AppRoutes.adminEditReport(storeId, start, end)
-                    ) {
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToEditReport = { id ->
+                    navController.navigate(AppRoutes.adminEditReport(id)) {
                         launchSingleTop = true
                     }
                 }
@@ -2093,20 +2108,13 @@ fun AppNavHost(
 
         composable(
             route = AppRoutes.ADMIN_EDIT_REPORT,
-            arguments = listOf(
-                navArgument("storeId") { type = NavType.IntType },
-                navArgument("startDateMillis") { type = NavType.LongType },
-                navArgument("endDateMillis") { type = NavType.LongType }
-            )
+            arguments = listOf(navArgument("reportId") { type = NavType.IntType })
         ) { backStackEntry ->
             val context = LocalContext.current
-            val arguments = requireNotNull(backStackEntry.arguments)
-
+            val reportId = requireNotNull(backStackEntry.arguments).getInt("reportId")
             val editReportViewModel: AdminEditReportViewModel = viewModel {
                 AdminEditReportViewModel(
-                    storeId = arguments.getInt("storeId"),
-                    startDateMillis = arguments.getLong("startDateMillis"),
-                    endDateMillis = arguments.getLong("endDateMillis")
+                    reportId, reportRepository, storeRepository, canteenRepository
                 )
             }
 

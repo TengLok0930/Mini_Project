@@ -2,16 +2,20 @@ package my.edu.tarc.tarumtfoodorderingsystem.data.supabase.item
 
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.postgrest.rpc
 
 interface ItemRepository {
     suspend fun getAll(): List<Item>
     suspend fun getById(id: Int): Item?
     suspend fun getByMenuIds(menuIds: List<Int>): List<Item>
+    suspend fun getStoreItemSummaries(storeId: Int): List<StoreItemSummary>
     suspend fun insert(item: NewItem)
     suspend fun update(id: Int, name: String, category: String, price: Double, stock: Int, image: String?)
     suspend fun updatePrice(id: Int, price: Double)
     suspend fun updateStock(id: Int, stock: Int)
+    suspend fun updatePriceAndStock(id: Int, price: Double, stock: Int)
     suspend fun updateImage(id: Int, image: String?)
     suspend fun delete(id: Int)
 }
@@ -39,6 +43,12 @@ class ItemRepositoryImpl (
             }
             .decodeList<Item>()
     }
+
+    override suspend fun getStoreItemSummaries(storeId: Int): List<StoreItemSummary> =
+        client.postgrest.rpc(
+            "get_worker_items",
+            StoreIdParams(storeId)
+        ).decodeList<StoreItemSummary>()
 
     override suspend fun insert(item: NewItem) {
         client.from("item")
@@ -77,6 +87,18 @@ class ItemRepositoryImpl (
     override suspend fun updateStock(id: Int, stock: Int) {
         client.from("item")
             .update({ set("stock", stock) }) {
+                filter { eq("itemid", id) }
+            }
+    }
+
+    override suspend fun updatePriceAndStock(id: Int, price: Double, stock: Int) {
+        client.from("item")
+            .update(
+                {
+                    set("unitprice", price)
+                    set("stock", stock)
+                }
+            ) {
                 filter { eq("itemid", id) }
             }
     }

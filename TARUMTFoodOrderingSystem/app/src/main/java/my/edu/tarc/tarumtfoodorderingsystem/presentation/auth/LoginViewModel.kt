@@ -24,7 +24,8 @@ data class LoginUiState(
     val passwordError: String? = null,
     val loginError: String? = null,
     val isLoginSuccessful: Boolean = false,
-    val loggedInRole: TestLoginRole? = null // For login
+    val loggedInRole: TestLoginRole? = null,
+    val loggedInUserId: Int? = null
 )
 
 // Login Authenticator is to be deleted soon (delete for backend)
@@ -140,6 +141,7 @@ class LoginViewModel(private val authenticator: LoginAuthenticator) : ViewModel(
                         password = "",
                         isPasswordVisible = false,
                         loggedInRole = role,
+                        loggedInUserId = validUserId,
                         isLoginSuccessful = true
                     )
                 }

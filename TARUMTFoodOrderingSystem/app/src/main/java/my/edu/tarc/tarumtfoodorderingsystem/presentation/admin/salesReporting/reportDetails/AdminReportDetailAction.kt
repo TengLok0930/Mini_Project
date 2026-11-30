@@ -4,9 +4,5 @@ sealed interface AdminReportDetailAction {
 
     data object BackClicked : AdminReportDetailAction
 
-    data class EditReportClicked(
-        val storeId: Int,
-        val startDateMillis: Long,
-        val endDateMillis: Long
-    ) : AdminReportDetailAction
+    data class EditReportClicked(val reportId: Int) : AdminReportDetailAction
 }

@@ -2,6 +2,8 @@ package my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.salesReporting
 
 sealed interface AdminReportAction {
 
+    data object RetryClicked : AdminReportAction
+
     data object BackClicked : AdminReportAction
 
     data class StoreSelected(
@@ -16,11 +18,7 @@ sealed interface AdminReportAction {
         val dateMillis: Long
     ) : AdminReportAction
 
-    data class ViewReportClicked(
-        val storeId: Int,
-        val startDateMillis: Long,
-        val endDateMillis: Long
-    ) : AdminReportAction
+    data class ViewReportClicked(val reportId: Int) : AdminReportAction
 
     data class SaveReportClicked(
         val storeId: Int,

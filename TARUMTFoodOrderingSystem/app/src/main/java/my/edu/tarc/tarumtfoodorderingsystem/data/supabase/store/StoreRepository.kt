@@ -7,6 +7,7 @@ import io.github.jan.supabase.postgrest.query.Order
 interface StoreRepository {
     suspend fun getAll(): List<Store>
     suspend fun getById(id: Int): Store?
+    suspend fun getByOwner(ownerId: Int): Store?
     suspend fun insert(store: NewStore)
     suspend fun update(id: Int, name: String, image: String?)
     suspend fun updateAvailability(id: Int, isAvailable: Boolean)
@@ -25,6 +26,11 @@ class StoreRepositoryImpl (
     override suspend fun getById(id: Int): Store? =
         client.from("store")
             .select { filter { eq("storeid", id) } }
+            .decodeSingleOrNull<Store>()
+
+    override suspend fun getByOwner(ownerId: Int): Store? =
+        client.from("store")
+            .select { filter { eq("owner", ownerId) } }
             .decodeSingleOrNull<Store>()
 
     override suspend fun insert(store: NewStore) {

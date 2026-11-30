@@ -3,20 +3,20 @@ package my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.salesReporting.r
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 fun AdminReportDetailRoute(
     viewModel: AdminReportDetailViewModel,
     onNavigateBack: () -> Unit,
-    onNavigateToEditReport: (
-        storeId: Int,
-        startDateMillis: Long,
-        endDateMillis: Long
-    ) -> Unit,
+    onNavigateToEditReport: (reportId: Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.load() }
 
     AdminReportDetailScreen(
         uiState = uiState,
@@ -29,9 +29,7 @@ fun AdminReportDetailRoute(
 
                 is AdminReportDetailAction.EditReportClicked -> {
                     onNavigateToEditReport(
-                        action.storeId,
-                        action.startDateMillis,
-                        action.endDateMillis
+                        action.reportId
                     )
                 }
             }

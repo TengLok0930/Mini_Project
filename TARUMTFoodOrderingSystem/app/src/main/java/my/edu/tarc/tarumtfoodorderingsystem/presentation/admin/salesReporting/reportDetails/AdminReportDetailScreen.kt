@@ -30,6 +30,7 @@ fun AdminReportDetailScreen(
 
     val rangeStart = formatReportDate(uiState.startDateMillis)
     val rangeEnd = formatReportDate(uiState.endDateMillis)
+    val errorMessage = uiState.errorMessage
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -44,24 +45,24 @@ fun AdminReportDetailScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    onAction(
-                        AdminReportDetailAction.EditReportClicked(
-                            storeId = uiState.storeId,
-                            startDateMillis = uiState.startDateMillis,
-                            endDateMillis = uiState.endDateMillis
+            if (!uiState.isLoading && errorMessage == null) {
+                FloatingActionButton(
+                    onClick = {
+                        onAction(
+                            AdminReportDetailAction.EditReportClicked(
+                                reportId = uiState.reportId
+                            )
                         )
+                    },
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.edit_48px),
+                        contentDescription = "Edit report",
+                        modifier = Modifier.size(26.dp)
                     )
-                },
-                containerColor = colors.primary,
-                contentColor = colors.onPrimary
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.edit_48px),
-                    contentDescription = "Edit report",
-                    modifier = Modifier.size(26.dp)
-                )
+                }
             }
         }
     ) { innerPadding ->
@@ -89,58 +90,83 @@ fun AdminReportDetailScreen(
                     DetailHeading(text = uiState.reportTitle)
                 }
 
-                item(key = "sales_heading", contentType = "heading") {
-                    DetailHeading(text = "Sales")
-                }
-
-                item(key = "sales_card", contentType = "sales") {
-                    DetailSalesCard(
-                        rangeLabel = "$rangeStart - $rangeEnd",
-                        amountInSen = uiState.salesInSen
-                    )
-                }
-
-                item(key = "items_heading", contentType = "heading") {
-                    Column(modifier = Modifier.padding(top = 8.dp)) {
-                        DetailHeading(text = "Published Item Sold Count")
-
-                        Spacer(Modifier.height(4.dp))
-
-                        Text(
-                            text = "Units sold count for " +
-                                    "$rangeStart to $rangeEnd",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant
-                        )
+                if (uiState.isLoading) {
+                    item(key = "loading", contentType = "loading") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 48.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator()
+                        }
                     }
-                }
-
-                if (uiState.soldItemGroups.isEmpty()) {
-                    item(key = "no_items", contentType = "message") {
+                } else if (errorMessage != null) {
+                    item(key = "error", contentType = "message") {
                         Text(
-                            text = "No published items for this store.",
+                            text = errorMessage,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant
+                            color = colors.error
                         )
                     }
                 } else {
-                    uiState.soldItemGroups.forEach { (category, categoryItems) ->
-                        item(
-                            key = "category:$category",
-                            contentType = "category"
-                        ) {
-                            DetailHeading(
-                                text = "$category (${categoryItems.size})",
-                                modifier = Modifier.padding(top = 4.dp)
-                            )
+                    if (uiState.reportType.includesSales) {
+                        item(key = "sales_heading", contentType = "heading") {
+                            DetailHeading(text = "Sales")
                         }
 
-                        items(
-                            items = categoryItems,
-                            key = { item -> "sold_item:${item.id}" },
-                            contentType = { "sold_item" }
-                        ) { item ->
-                            DetailSoldItemRow(item = item)
+                        item(key = "sales_card", contentType = "sales") {
+                            DetailSalesCard(
+                                rangeLabel = "$rangeStart - $rangeEnd",
+                                amountInSen = uiState.salesInSen
+                            )
+                        }
+                    }
+
+                    if (uiState.reportType.includesItems) {
+                        item(key = "items_heading", contentType = "heading") {
+                            Column(modifier = Modifier.padding(top = 8.dp)) {
+                                DetailHeading(text = "Published Item Sold Count")
+
+                                Spacer(Modifier.height(4.dp))
+
+                                Text(
+                                    text = "Units sold count for " +
+                                            "$rangeStart to $rangeEnd",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        if (uiState.soldItemGroups.isEmpty()) {
+                            item(key = "no_items", contentType = "message") {
+                                Text(
+                                    text = "No published items for this store.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.onSurfaceVariant
+                                )
+                            }
+                        } else {
+                            uiState.soldItemGroups.forEach { (category, categoryItems) ->
+                                item(
+                                    key = "category:$category",
+                                    contentType = "category"
+                                ) {
+                                    DetailHeading(
+                                        text = "$category (${categoryItems.size})",
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    )
+                                }
+
+                                items(
+                                    items = categoryItems,
+                                    key = { item -> "sold_item:${item.id}" },
+                                    contentType = { "sold_item" }
+                                ) { item ->
+                                    DetailSoldItemRow(item = item)
+                                }
+                            }
                         }
                     }
                 }
