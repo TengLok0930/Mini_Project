@@ -21,13 +21,15 @@ import kotlinx.coroutines.CancellationException
 fun AdminEditStoreRoute(
     viewModel: AdminEditStoreViewModel,
     onNavigateBack: () -> Unit,
-    onUpdateStore: (UpdatedStoreDraft) -> Unit,
+    onStoreUpdated: () -> Unit,
+    onStoreDeleted: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    val currentOnUpdate by rememberUpdatedState(onUpdateStore)
+    val currentOnUpdated by rememberUpdatedState(onStoreUpdated)
+    val currentOnDeleted by rememberUpdatedState(onStoreDeleted)
 
     val cropLauncher = rememberLauncherForActivityResult(
         contract = CropImageContract()
@@ -84,10 +86,17 @@ fun AdminEditStoreRoute(
         }
     }
 
-    LaunchedEffect(uiState.pendingUpdate) {
-        uiState.pendingUpdate?.let { draft ->
-            viewModel.onUpdateHandled()
-            currentOnUpdate(draft)
+    LaunchedEffect(uiState.result) {
+        when (uiState.result) {
+            EditStoreResult.UPDATED -> {
+                viewModel.onResultHandled()
+                currentOnUpdated()
+            }
+            EditStoreResult.DELETED -> {
+                viewModel.onResultHandled()
+                currentOnDeleted()
+            }
+            null -> Unit
         }
     }
 
@@ -104,7 +113,8 @@ fun AdminEditStoreRoute(
                     if (
                         uiState.storeId != null &&
                         !uiState.isReadingImage &&
-                        uiState.pendingUpdate == null
+                        !uiState.isSaving &&
+                        uiState.result == null
                     ) {
                         imagePicker.launch(
                             PickVisualMediaRequest(
@@ -112,6 +122,12 @@ fun AdminEditStoreRoute(
                             )
                         )
                     }
+                }
+
+                AdminEditStoreAction.UpdateClicked -> {
+                    viewModel.onUpdateClicked(
+                        context.applicationContext.contentResolver
+                    )
                 }
 
                 else -> viewModel.onAction(action)
