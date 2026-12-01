@@ -4,6 +4,8 @@ sealed interface WorkerProfileAction {
 
     data object BackClicked : WorkerProfileAction
 
+    data object RetryClicked : WorkerProfileAction
+
     data class ThemeSelected(
         val isDarkTheme: Boolean
     ) : WorkerProfileAction

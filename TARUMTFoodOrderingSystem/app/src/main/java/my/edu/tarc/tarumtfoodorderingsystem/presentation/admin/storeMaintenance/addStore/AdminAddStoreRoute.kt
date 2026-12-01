@@ -26,7 +26,7 @@ import kotlin.coroutines.cancellation.CancellationException
 fun AdminAddStoreRoute(
     viewModel: AdminAddStoreViewModel,
     onNavigateBack: () -> Unit,
-    onStoreCreated: (workerEmail: String) -> Unit,
+    onStoreCreated: (workerId: String, workerEmail: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -140,9 +140,10 @@ fun AdminAddStoreRoute(
 
     LaunchedEffect(uiState.isCreated) {
         if (uiState.isCreated) {
+            val workerId = uiState.createdWorkerId.orEmpty()
             val email = uiState.createdWorkerEmail.orEmpty()
             viewModel.onCreatedHandled()
-            currentOnStoreCreated(email)
+            currentOnStoreCreated(workerId, email)
         }
     }
 

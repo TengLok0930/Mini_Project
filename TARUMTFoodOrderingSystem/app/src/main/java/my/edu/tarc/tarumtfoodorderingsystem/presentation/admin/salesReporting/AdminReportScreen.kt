@@ -136,11 +136,13 @@ fun AdminReportScreen(
                 }
 
                 if (selectedStore == null) {
-                    if (uiState.stores.isEmpty()) {
+                    if (uiState.isLoadingStores) {
+                        item(key = "loading_stores", contentType = "loading") {
+                            LoadingBox()
+                        }
+                    } else if (uiState.stores.isEmpty() && uiState.errorMessage == null) {
                         item(key = "no_stores", contentType = "message") {
-                            ReportMessage(
-                                text = "No stores available to report on."
-                            )
+                            ReportMessage(text = "No stores available to report on.")
                         }
                     }
                 } else {
@@ -181,7 +183,26 @@ fun AdminReportScreen(
                         }
                     }
 
-                    if (uiState.isReportVisible) {
+                    uiState.errorMessage?.let { message ->
+                        item(key = "error", contentType = "message") {
+                            Column {
+                                Text(
+                                    text = message,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.error
+                                )
+                                TextButton(
+                                    onClick = { onAction(AdminReportAction.RetryClicked) }
+                                ) { Text("Retry") }
+                            }
+                        }
+                    }
+
+                    if (uiState.isReportVisible && uiState.isLoadingReport) {
+                        item(key = "loading_report", contentType = "loading") {
+                            LoadingBox()
+                        }
+                    } else if (uiState.isReportVisible) {
                         item(key = "sales_heading", contentType = "heading") {
                             ReportSectionHeading(
                                 text = "Sales",
@@ -247,11 +268,12 @@ fun AdminReportScreen(
                                 }
                             }
                         }
+                    } else if (uiState.isLoadingReports) {
+                        item(key = "loading_reports", contentType = "loading") {
+                            LoadingBox()
+                        }
                     } else if (uiState.availableReports.isNotEmpty()) {
-                        item(
-                            key = "reports_heading",
-                            contentType = "heading"
-                        ) {
+                        item(key = "reports_heading", contentType = "heading") {
                             ReportSectionHeading(
                                 text = "Available Reports",
                                 modifier = Modifier.padding(top = 10.dp)
@@ -260,9 +282,7 @@ fun AdminReportScreen(
 
                         items(
                             items = uiState.availableReports,
-                            key = { report ->
-                                "report:${report.startDateMillis}"
-                            },
+                            key = { report -> "report:${report.id}" },
                             contentType = { "report" }
                         ) { report ->
                             AdminReportTitleRow(
@@ -270,14 +290,17 @@ fun AdminReportScreen(
                                 onClick = {
                                     onAction(
                                         AdminReportAction.ViewReportClicked(
-                                            storeId = selectedStore.id,
-                                            startDateMillis =
-                                                report.startDateMillis,
-                                            endDateMillis =
-                                                report.endDateMillis
+                                            reportId = report.id
                                         )
                                     )
                                 }
+                            )
+                        }
+                    } else if (uiState.errorMessage == null) {
+                        item(key = "no_reports", contentType = "message") {
+                            ReportMessage(
+                                text = "No saved reports for this store yet. " +
+                                        "Pick a start and end date to view a period."
                             )
                         }
                     }
@@ -594,4 +617,16 @@ private fun ReportMessage(
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
+}
+
+@Composable
+private fun LoadingBox() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 48.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        CircularProgressIndicator()
+    }
 }

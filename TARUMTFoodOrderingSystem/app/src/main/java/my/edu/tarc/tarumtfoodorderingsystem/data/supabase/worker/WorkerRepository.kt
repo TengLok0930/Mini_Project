@@ -10,6 +10,11 @@ interface WorkerRepository {
     suspend fun getById(id: Int): Worker?
     suspend fun insert(worker: NewWorker)
     suspend fun updateName(id: Int, name: String)
+    suspend fun changePassword(
+        userId: Int,
+        currentPassword: String,
+        newPassword: String
+    ): Boolean
     suspend fun delete(id: Int)
 
     suspend fun createStoreWithWorker(
@@ -57,6 +62,12 @@ class WorkerRepositoryImpl (
                 filter { eq("userid", id) }
             }
     }
+
+    override suspend fun changePassword(userId: Int, currentPassword: String, newPassword: String): Boolean =
+        client.postgrest.rpc(
+            "change_worker_password",
+            ChangeWorkerPasswordParams(userId, currentPassword, newPassword)
+        ).decodeAs<Boolean>()
 
     override suspend fun delete(id: Int) {
         client.from("worker")

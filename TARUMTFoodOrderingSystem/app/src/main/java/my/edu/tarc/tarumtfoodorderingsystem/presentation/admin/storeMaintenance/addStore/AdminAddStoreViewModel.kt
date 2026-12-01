@@ -37,6 +37,7 @@ data class AdminAddStoreUiState(
     val isReadingImage: Boolean = false,
     val isSaving: Boolean = false,
     val isCreated: Boolean = false,
+    val createdWorkerId: String? = null,
     val createdWorkerEmail: String? = null
 ) {
     val selectedCanteen: StoreCanteenOption?
@@ -288,6 +289,7 @@ class AdminAddStoreViewModel(
                     it.copy(
                         isSaving = false,
                         isCreated = true,
+                        createdWorkerId = created.userId.toString(),
                         createdWorkerEmail = created.email
                     )
                 }
@@ -308,7 +310,7 @@ class AdminAddStoreViewModel(
     }
 
     fun onCreatedHandled() {
-        _uiState.update { it.copy(isCreated = false, createdWorkerEmail = null) }
+        _uiState.update { it.copy(isCreated = false, createdWorkerId = null, createdWorkerEmail = null) }
     }
 
     private companion object {

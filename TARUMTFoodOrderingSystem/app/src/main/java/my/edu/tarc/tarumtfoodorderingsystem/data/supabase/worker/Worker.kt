@@ -67,3 +67,13 @@ data class UpdateStoreWithWorkerParams(
 data class DeleteStoreWithWorkerParams(
     @SerialName("p_store_id") val storeId: Int
 )
+
+@Serializable
+data class ChangeWorkerPasswordParams(
+    @SerialName("p_user_id")
+    val userId: Int,
+    @SerialName("p_current_password")
+    val currentPassword: String,
+    @SerialName("p_new_password")
+    val newPassword: String
+)

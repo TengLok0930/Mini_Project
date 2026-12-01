@@ -40,3 +40,21 @@ data class NewItem (
     val unitPrice: Double,
     val image: String? = null
 )
+
+@Serializable
+data class StoreItemSummary(
+    @SerialName("itemid")
+    val itemId: Int,
+    @SerialName("itemname")
+    val itemName: String,
+    @SerialName("unitprice")
+    val unitPrice: Double,
+    val stock: Int,
+    val sold: Int
+)
+
+@Serializable
+data class StoreIdParams(
+    @SerialName("p_store_id")
+    val storeId: Int
+)

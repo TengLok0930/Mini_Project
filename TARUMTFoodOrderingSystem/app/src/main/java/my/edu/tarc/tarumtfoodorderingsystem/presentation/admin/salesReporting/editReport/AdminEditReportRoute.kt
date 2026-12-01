@@ -24,22 +24,12 @@ fun AdminEditReportRoute(
                     onNavigateBack()
                 }
 
-                AdminEditReportAction.SaveReportClicked -> {
-                    val saved = viewModel.saveReport()
-
-                    if (saved != null) {
-                        onReportSaved(saved.name)
-                    }
-                }
+                AdminEditReportAction.SaveReportClicked ->
+                    viewModel.saveReport(onSaved = onReportSaved)
 
                 AdminEditReportAction.ConfirmDeleteClicked -> {
-                    viewModel.onAction(
-                        AdminEditReportAction.DismissDeleteClicked
-                    )
-
-                    if (viewModel.deleteReport()) {
-                        onReportDeleted()
-                    }
+                    viewModel.onAction(AdminEditReportAction.DismissDeleteClicked)
+                    viewModel.deleteReport(onDeleted = onReportDeleted)
                 }
 
                 else -> viewModel.onAction(action)

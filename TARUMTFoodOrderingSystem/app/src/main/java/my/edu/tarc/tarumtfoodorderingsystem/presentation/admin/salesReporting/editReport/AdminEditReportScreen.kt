@@ -78,9 +78,8 @@ fun AdminEditReportScreen(
                         )
 
                         IconButton(
-                            onClick = {
-                                onAction(AdminEditReportAction.DeleteClicked)
-                            }
+                            onClick = { onAction(AdminEditReportAction.DeleteClicked) },
+                            enabled = !uiState.isLoading && !uiState.isBusy
                         ) {
                             Icon(
                                 painter = painterResource(
@@ -152,6 +151,10 @@ fun AdminEditReportScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant
                         )
+                    }
+
+                    uiState.errorMessage?.let {
+                        Text(text = it, style = MaterialTheme.typography.bodySmall, color = colors.error)
                     }
                 }
 
