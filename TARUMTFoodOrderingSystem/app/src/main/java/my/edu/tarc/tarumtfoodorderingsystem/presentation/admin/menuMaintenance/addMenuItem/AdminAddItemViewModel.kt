@@ -24,6 +24,9 @@ import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.menu.MenuRepository
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.store.StoreRepository
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.menuMaintenance.AdminMenuStoreOption
 
+private const val MIN_PRICE_IN_SEN = 1
+private const val MAX_PRICE_IN_SEN = 10_000
+
 enum class MenuItemType(
     val displayName: String,
     val dbValue: String
@@ -135,7 +138,14 @@ class AdminAddItemViewModel(
             }
 
             is AdminAddItemAction.PriceChanged -> {
-                _uiState.update { it.copy(price = action.value, priceError = null) }
+                val value = action.value
+                val acceptable = value.length <= 6 &&
+                        TYPING_PATTERN.matches(value) &&
+                        withinMaxPrice(value)
+
+                if (acceptable) {
+                    _uiState.update { it.copy(price = value, priceError = null) }
+                }
             }
 
             AdminAddItemAction.RemoveImageClicked -> {
@@ -247,7 +257,7 @@ class AdminAddItemViewModel(
         val priceError = when {
             price.isBlank() -> "Please enter a price."
             priceInSen == null ->
-                "Enter a price from RM 0.01 to RM 999999.99 " +
+                "Enter a price from RM 0.01 to RM 100.00 " +
                         "with up to 2 decimal places."
             else -> null
         }
@@ -356,14 +366,12 @@ class AdminAddItemViewModel(
         if (!PRICE_PATTERN.matches(value)) return null
 
         return try {
-            val amount = BigDecimal(value)
-            if (amount <= BigDecimal.ZERO) {
-                null
-            } else {
-                amount.movePointRight(2)
-                    .setScale(0, RoundingMode.UNNECESSARY)
-                    .intValueExact()
-            }
+            val sen = BigDecimal(value)
+                .movePointRight(2)
+                .setScale(0, RoundingMode.UNNECESSARY)
+                .intValueExact()
+
+            sen.takeIf { it in MIN_PRICE_IN_SEN..MAX_PRICE_IN_SEN }
         } catch (e: ArithmeticException) {
             null
         } catch (e: NumberFormatException) {
@@ -371,7 +379,15 @@ class AdminAddItemViewModel(
         }
     }
 
+    private fun withinMaxPrice(value: String): Boolean {
+        if (value.isEmpty()) return true
+        val sen = runCatching { BigDecimal(value).movePointRight(2) }
+            .getOrNull() ?: return value == "."
+        return sen.compareTo(BigDecimal.valueOf(MAX_PRICE_IN_SEN.toLong())) <= 0
+    }
+
     private companion object {
-        val PRICE_PATTERN = Regex("""\d{1,6}(\.\d{1,2})?""")
+        val PRICE_PATTERN = Regex("""\d{1,3}(\.\d{1,2})?""")
+        val TYPING_PATTERN = Regex("""[0-9]*(\.[0-9]{0,2})?""")
     }
 }

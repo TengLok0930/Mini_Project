@@ -137,7 +137,7 @@ fun WorkerItemEditScreen(
 
                     WorkerItemFieldMessage(
                         message = uiState.priceError
-                            ?: "Enter a price or adjust in RM 0.50 steps.",
+                            ?: "Type a price (RM0.01 – RM100.00) or adjust in RM 0.10 steps.",
                         isError = uiState.priceError != null
                     )
 
@@ -190,7 +190,7 @@ fun WorkerItemEditScreen(
 
                     WorkerItemFieldMessage(
                         message = uiState.stockError
-                            ?: "Enter the new stock quantity.",
+                            ?: "Enter the new stock quantity (0 – 1,000).",
                         isError = uiState.stockError != null
                     )
 

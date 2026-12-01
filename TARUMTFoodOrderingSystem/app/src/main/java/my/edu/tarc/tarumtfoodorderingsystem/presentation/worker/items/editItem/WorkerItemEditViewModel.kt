@@ -8,6 +8,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.worker.items.WorkerMenuItem
 
+const val WORKER_ITEM_PRICE_STEP_IN_SEN = 10L
+const val WORKER_ITEM_MIN_PRICE_IN_SEN = 1L
+const val WORKER_ITEM_MAX_PRICE_IN_SEN = 10_000L
+const val WORKER_ITEM_MAX_STOCK = 1_000
+
 data class WorkerItemEditValues(
     val itemId: Int,
     val priceInSen: Long,
@@ -47,35 +52,25 @@ data class WorkerItemEditUiState(
 
     val canDecreasePrice: Boolean
         get() = !isSaving && (
-                priceInSen?.let {
-                    it > 50L
-                } ?: false
+                priceInSen?.let { it > WORKER_ITEM_MIN_PRICE_IN_SEN } ?: false
                 )
 
     val canIncreasePrice: Boolean
         get() = !isSaving && (
-                priceInSen?.let {
-                    it <= Long.MAX_VALUE - 50L
-                } ?: false
+                priceInSen?.let { it < WORKER_ITEM_MAX_PRICE_IN_SEN } ?: false
                 )
 
     val priceError: String?
-        get() = if (
-            showValidationErrors &&
-            priceInSen == null
-        ) {
-            "Enter a price greater than RM0.00 " +
+        get() = if (showValidationErrors && priceInSen == null) {
+            "Enter a price from RM0.01 to RM100.00 " +
                     "with up to 2 decimal places."
         } else {
             null
         }
 
     val stockError: String?
-        get() = if (
-            showValidationErrors &&
-            stockQuantity == null
-        ) {
-            "Enter a valid whole-number stock quantity."
+        get() = if (showValidationErrors && stockQuantity == null) {
+            "Enter a whole number from 0 to 1,000."
         } else {
             null
         }
@@ -118,32 +113,27 @@ class WorkerItemEditViewModel(
         when (action) {
             is WorkerItemEditAction.PriceChanged -> {
                 val validInput =
-                    action.value.length <= 20 &&
-                            PRICE_INPUT_PATTERN.matches(action.value)
+                    action.value.length <= 6 &&
+                            PRICE_INPUT_PATTERN.matches(action.value) &&
+                            withinMaxPrice(action.value)
 
                 if (validInput) {
                     _uiState.update {
-                        it.copy(
-                            priceInput = action.value,
-                            saveError = null
-                        )
+                        it.copy(priceInput = action.value, saveError = null)
                     }
                 }
             }
 
             is WorkerItemEditAction.StockChanged -> {
                 val validInput =
-                    action.value.length <= 10 &&
-                            action.value.all { character ->
-                                character in '0'..'9'
-                            }
+                    action.value.length <= 4 &&
+                            action.value.all { it in '0'..'9' } &&
+                            (action.value.isEmpty() ||
+                                    action.value.toInt() <= WORKER_ITEM_MAX_STOCK)
 
                 if (validInput) {
                     _uiState.update {
-                        it.copy(
-                            stockInput = action.value,
-                            saveError = null
-                        )
+                        it.copy(stockInput = action.value, saveError = null)
                     }
                 }
             }
@@ -156,7 +146,8 @@ class WorkerItemEditViewModel(
                     _uiState.update {
                         it.copy(
                             priceInput = formatEditablePrice(
-                                currentPrice - 50L
+                                (currentPrice - WORKER_ITEM_PRICE_STEP_IN_SEN)
+                                    .coerceAtLeast(WORKER_ITEM_MIN_PRICE_IN_SEN)
                             ),
                             saveError = null
                         )
@@ -172,7 +163,8 @@ class WorkerItemEditViewModel(
                     _uiState.update {
                         it.copy(
                             priceInput = formatEditablePrice(
-                                currentPrice + 50L
+                                (currentPrice + WORKER_ITEM_PRICE_STEP_IN_SEN)
+                                    .coerceAtMost(WORKER_ITEM_MAX_PRICE_IN_SEN)
                             ),
                             saveError = null
                         )
@@ -236,39 +228,30 @@ private val PRICE_INPUT_PATTERN =
     Regex("[0-9]*(\\.[0-9]{0,2})?")
 
 private val COMPLETE_PRICE_PATTERN =
-    Regex("[0-9]+(\\.[0-9]{1,2})?")
+    Regex("[0-9]+(\\.[0-9]{0,2})?|\\.[0-9]{1,2}")
 
-private fun parsePriceInSen(
-    value: String
-): Long? {
-    if (!COMPLETE_PRICE_PATTERN.matches(value)) {
-        return null
-    }
+private fun withinMaxPrice(value: String): Boolean {
+    if (value.isEmpty()) return true
+    val sen = runCatching { BigDecimal(value).movePointRight(2) }
+        .getOrNull() ?: return value == "."
+    return sen.compareTo(BigDecimal.valueOf(WORKER_ITEM_MAX_PRICE_IN_SEN)) <= 0
+}
+
+private fun parsePriceInSen(value: String): Long? {
+    if (!COMPLETE_PRICE_PATTERN.matches(value)) return null
 
     return runCatching {
-        BigDecimal(value)
-            .movePointRight(2)
-            .longValueExact()
+        BigDecimal(value).movePointRight(2).longValueExact()
     }.getOrNull()?.takeIf {
-        it > 0L
+        it in WORKER_ITEM_MIN_PRICE_IN_SEN..WORKER_ITEM_MAX_PRICE_IN_SEN
     }
 }
 
-private fun parseStockQuantity(
-    value: String
-): Int? {
-    if (
-        value.isEmpty() ||
-        value.any { it !in '0'..'9' }
-    ) {
-        return null
-    }
+private fun parseStockQuantity(value: String): Int? {
+    if (value.isEmpty() || value.any { it !in '0'..'9' }) return null
 
-    return value.toIntOrNull()?.takeIf {
-        it >= 0
-    }
+    return value.toIntOrNull()?.takeIf { it in 0..WORKER_ITEM_MAX_STOCK }
 }
-
 private fun formatEditablePrice(
     priceInSen: Long
 ): String {

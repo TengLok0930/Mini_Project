@@ -12,6 +12,9 @@ import my.edu.tarc.tarumtfoodorderingsystem.data.local.UserPreferencesRepository
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.canteen.CanteenRepository
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.item.ItemRepository
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.store.StoreRepository
+import my.edu.tarc.tarumtfoodorderingsystem.presentation.worker.items.editItem.WORKER_ITEM_MAX_PRICE_IN_SEN
+import my.edu.tarc.tarumtfoodorderingsystem.presentation.worker.items.editItem.WORKER_ITEM_MAX_STOCK
+import my.edu.tarc.tarumtfoodorderingsystem.presentation.worker.items.editItem.WORKER_ITEM_MIN_PRICE_IN_SEN
 import kotlin.math.roundToLong
 
 data class WorkerMenuItem(
@@ -154,7 +157,8 @@ class WorkerItemViewModel(
         priceInSen: Long,
         availableQuantity: Int
     ): Boolean {
-        if (priceInSen <= 0L || availableQuantity < 0) return false
+        if (priceInSen !in WORKER_ITEM_MIN_PRICE_IN_SEN..WORKER_ITEM_MAX_PRICE_IN_SEN ||
+            availableQuantity !in 0..WORKER_ITEM_MAX_STOCK) return false
 
         val existing = findItem(itemId) ?: return false
 
