@@ -2,8 +2,11 @@ package my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.canteen
 
 import androidx.annotation.DrawableRes
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.canteen.CanteenRepository
 
 data class CustomerCanteenItem(
     val id: Int,
@@ -14,7 +17,9 @@ data class CustomerCanteenItem(
 )
 
 data class CanteenUiState(
-    val canteens: List<CustomerCanteenItem> = emptyList()
+    val canteens: List<CustomerCanteenItem> = emptyList(),
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null
 ) {
     val availableCanteens: List<CustomerCanteenItem>
         get() = canteens.filter {
@@ -22,42 +27,43 @@ data class CanteenUiState(
         }
 }
 
-class CanteenViewModel : ViewModel() {
+class CanteenViewModel(
+    private val repository: CanteenRepository): ViewModel() {
 
     private val _uiState = MutableStateFlow(
-        customerCanteenSampleState()
+        CanteenUiState()
     )
 
     val uiState = _uiState.asStateFlow()
-}
 
-/**
- * Frontend sample data only.
- * Replace with repository/Supabase data later.
- */
-internal fun customerCanteenSampleState(): CanteenUiState {
-    return CanteenUiState(
-        canteens = listOf(
-            CustomerCanteenItem(
-                id = 1,
-                name = "Yum Yum Cafeteria"
-            ),
-            CustomerCanteenItem(
-                id = 2,
-                name = "Red Bricks Cafeteria"
-            ),
-            CustomerCanteenItem(
-                id = 3,
-                name = "Heritage Kitchen"
-            ),
-            CustomerCanteenItem(
-                id = 4,
-                name = "Casuarina"
-            ),
-            CustomerCanteenItem(
-                id = 5,
-                name = "FM Café"
-            )
-        )
-    )
+    init {
+        loadCanteens()
+    }
+
+    private fun loadCanteens() {
+        viewModelScope.launch {
+            _uiState.value = CanteenUiState(isLoading = true)
+
+            try {
+                val canteenList = repository.getAll()
+
+                val itemList = mutableListOf<CustomerCanteenItem>()
+                for (canteen in canteenList) {
+                    itemList.add(
+                        CustomerCanteenItem(
+                            id = canteen.canteenId,
+                            name = canteen.canteenName,
+                            imageUrl = canteen.image
+                        )
+                    )
+                }
+
+                _uiState.value = CanteenUiState(canteens = itemList)
+            } catch (e: Exception) {
+                _uiState.value = CanteenUiState(
+                    errorMessage = "Failed to load canteens."
+                )
+            }
+        }
+    }
 }

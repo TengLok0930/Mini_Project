@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.customer.CustomerRepositoryImpl
-import kotlin.coroutines.cancellation.CancellationException
 
 data class RegisterUiState(
     val userId: String = "",
@@ -27,16 +26,6 @@ data class RegisterUiState(
     val registerError: String? = null,
     val isRegistrationSuccessful: Boolean = false
 )
-
-// Register Service is to be deleted soon (delete for backend)
-/*fun interface RegistrationService {
-    suspend fun register(
-        userId: Int,
-        userName: String,
-        email: String,
-        password: String
-    )
-}*/
 
 class RegisterViewModel(
     private val customerRepositoryImpl: CustomerRepositoryImpl
@@ -252,36 +241,6 @@ class RegisterViewModel(
                     it.copy(isLoading = false, registerError = "Registration failed!!")
                 }
             }
-            /*try {
-                registrationService.register(
-                    userId = validUserId,
-                    userName = userName,
-                    email = email,
-                    password = currentState.password
-                )
-
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        password = "",
-                        confirmPassword = "",
-                        isPasswordVisible = false,
-                        isConfirmPasswordVisible = false,
-                        isRegistrationSuccessful = true
-                    )
-                }
-            } catch (exception: CancellationException) {
-                throw exception
-            } catch (exception: Exception) {
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        registerError =
-                            "Unable to register. Check your details " +
-                                    "and connection, then try again."
-                    )
-                }
-            }*/
         }
     }
 
