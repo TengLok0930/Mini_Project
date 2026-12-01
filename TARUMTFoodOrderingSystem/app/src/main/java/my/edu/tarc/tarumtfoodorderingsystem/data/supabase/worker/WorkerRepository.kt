@@ -6,7 +6,6 @@ import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.worker.LoginResult
 
 interface WorkerRepository {
     suspend fun getAll(): List<Worker>

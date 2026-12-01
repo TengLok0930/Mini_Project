@@ -14,7 +14,7 @@ data class ItemOrder (
     @SerialName("unitprice")
     val unitPrice: Double,
     val subtotal: Double,
-    val remark: String
+    val remark: String? = null
 )
 
 @Serializable
@@ -28,5 +28,5 @@ data class NewItemOrder (
     @SerialName("unitprice")
     val unitPrice: Double,
     val subtotal: Double,
-    val remark: String
+    val remark: String? = null
 )
