@@ -23,13 +23,7 @@ fun AdminSaveReportRoute(
                     onNavigateBack()
                 }
 
-                AdminSaveReportAction.SaveReportClicked -> {
-                    val saved = viewModel.saveReport()
-
-                    if (saved != null) {
-                        onReportSaved(saved.name)
-                    }
-                }
+                AdminSaveReportAction.SaveReportClicked -> viewModel.saveReport(onSaved = onReportSaved)
 
                 else -> viewModel.onAction(action)
             }

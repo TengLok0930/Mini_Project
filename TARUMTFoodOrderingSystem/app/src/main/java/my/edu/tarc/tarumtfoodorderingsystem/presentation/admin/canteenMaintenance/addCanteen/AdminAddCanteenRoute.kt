@@ -26,7 +26,7 @@ import kotlin.coroutines.cancellation.CancellationException
 fun AdminAddCanteenRoute(
     viewModel: AdminAddCanteenViewModel,
     onNavigateBack: () -> Unit,
-    onCreateCanteen: (NewCanteenDraft) -> Unit,
+    onCanteenCreated: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -34,9 +34,7 @@ fun AdminAddCanteenRoute(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val currentOnCreateCanteen by rememberUpdatedState(
-        newValue = onCreateCanteen
-    )
+    val currentOnCanteenCreated by rememberUpdatedState(onCanteenCreated)
 
     val cropLauncher = rememberLauncherForActivityResult(
         contract = CropImageContract()
@@ -141,12 +139,10 @@ fun AdminAddCanteenRoute(
         }
     }
 
-    LaunchedEffect(uiState.pendingCanteen) {
-        val draft = uiState.pendingCanteen
-
-        if (draft != null) {
-            viewModel.onCreateRequestHandled()
-            currentOnCreateCanteen(draft)
+    LaunchedEffect(uiState.isCreated) {
+        if (uiState.isCreated) {
+            viewModel.onCreatedHandled()
+            currentOnCanteenCreated()
         }
     }
 
@@ -160,18 +156,19 @@ fun AdminAddCanteenRoute(
                 }
 
                 AdminAddCanteenAction.PickImageClicked -> {
-                    if (
-                        !uiState.isReadingImage &&
-                        uiState.pendingCanteen == null
-                    ) {
+                    if (!uiState.isReadingImage && !uiState.isSaving) {
                         imagePicker.launch(
                             PickVisualMediaRequest(
-                                ActivityResultContracts
-                                    .PickVisualMedia
-                                    .ImageOnly
+                                ActivityResultContracts.PickVisualMedia.ImageOnly
                             )
                         )
                     }
+                }
+
+                AdminAddCanteenAction.CreateClicked -> {
+                    viewModel.onCreateClicked(
+                        context.applicationContext.contentResolver
+                    )
                 }
 
                 else -> viewModel.onAction(action)

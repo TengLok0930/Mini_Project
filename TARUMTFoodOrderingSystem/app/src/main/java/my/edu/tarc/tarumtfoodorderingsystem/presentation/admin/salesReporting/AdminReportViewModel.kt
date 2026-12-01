@@ -1,6 +1,10 @@
 package my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.salesReporting
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -10,6 +14,13 @@ import kotlin.random.Random
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.canteen.CanteenRepository
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.report.ReportRepository
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.report.ReportType
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.store.StoreRepository
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.roundToLong
 
 private const val MILLIS_PER_DAY = 86_400_000L
 private val UTC: TimeZone = TimeZone.getTimeZone("UTC")
@@ -51,28 +62,36 @@ data class AdminReportSoldItem(
 data class AdminAvailableReport(
     val label: String,
     val startDateMillis: Long,
-    val endDateMillis: Long
+    val endDateMillis: Long,
+    val id: Int = 0,
+    val type: ReportType = ReportType.BOTH
 )
 
 data class AdminReportUiState(
     val stores: List<AdminReportStoreOption> = emptyList(),
-    val menuItems: List<AdminReportMenuItem> = emptyList(),
-    val salesEntries: List<AdminSalesEntry> = emptyList(),
-    val availableReports: List<AdminAvailableReport> = emptyList(),
     val selectedStoreId: Int? = null,
     val startDateMillis: Long? = null,
-    val endDateMillis: Long? = null
+    val endDateMillis: Long? = null,
+    val availableReports: List<AdminAvailableReport> = emptyList(),
+    val soldItems: List<AdminReportSoldItem> = emptyList(),
+    val salesInSen: Long = 0L,
+    val isLoadingStores: Boolean = true,
+    val isLoadingReports: Boolean = false,
+    val isLoadingReport: Boolean = false,
+    val errorMessage: String? = null,
+
+    // Legacy: only used by the sample data until the other report
+    // screens are migrated. Delete together with the sample code.
+    val menuItems: List<AdminReportMenuItem> = emptyList(),
+    val salesEntries: List<AdminSalesEntry> = emptyList()
 ) {
     val selectedStore: AdminReportStoreOption?
-        get() = stores.firstOrNull {
-            it.id == selectedStoreId
-        }
+        get() = stores.firstOrNull { it.id == selectedStoreId }
 
     val dateRangeError: String?
         get() {
             val start = startDateMillis
             val end = endDateMillis
-
             return if (start != null && end != null && end < start) {
                 "End date must be on or after the start date."
             } else {
@@ -80,62 +99,14 @@ data class AdminReportUiState(
             }
         }
 
-    /** True once a store and a valid start/end range are chosen. */
     val isReportVisible: Boolean
         get() = selectedStore != null &&
                 startDateMillis != null &&
                 endDateMillis != null &&
                 dateRangeError == null
 
-    private val entriesInRange: List<AdminSalesEntry>
-        get() {
-            val storeId = selectedStoreId
-            val start = startDateMillis
-            val end = endDateMillis
-
-            if (
-                !isReportVisible ||
-                storeId == null ||
-                start == null ||
-                end == null
-            ) {
-                return emptyList()
-            }
-
-            val endExclusive = end + MILLIS_PER_DAY
-
-            return salesEntries.filter { entry ->
-                entry.storeId == storeId &&
-                        entry.dateMillis >= start &&
-                        entry.dateMillis < endExclusive
-            }
-        }
-
-    val salesInSen: Long
-        get() = entriesInRange.sumOf { it.amountInSen }
-
     val publishedSoldItems: List<AdminReportSoldItem>
-        get() {
-            val storeId = selectedStoreId ?: return emptyList()
-
-            val counts = entriesInRange
-                .groupBy { it.itemId }
-                .mapValues { (_, entries) ->
-                    entries.sumOf { it.quantity }
-                }
-
-            return menuItems
-                .filter { it.storeId == storeId && it.isPublished }
-                .map { item ->
-                    AdminReportSoldItem(
-                        id = item.id,
-                        storeId = item.storeId,
-                        name = item.name,
-                        category = item.category,
-                        soldCount = counts[item.id] ?: 0L
-                    )
-                }
-        }
+        get() = soldItems
 
     val groupedSoldItems: Map<String, List<AdminReportSoldItem>>
         get() {
@@ -185,35 +156,127 @@ data class AdminReportUiState(
         }
 }
 
-class AdminReportViewModel : ViewModel() {
+class AdminReportViewModel(
+    private val storeRepository: StoreRepository,
+    private val canteenRepository: CanteenRepository,
+    private val reportRepository: ReportRepository
+) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(
-        adminReportSampleState()
-    )
-
+    private val _uiState = MutableStateFlow(AdminReportUiState())
     val uiState = _uiState.asStateFlow()
+
+    private var reportsJob: Job? = null
+    private var reportJob: Job? = null
+
+    init {
+        loadStores()
+    }
+
+    fun loadStores() {
+        _uiState.update { it.copy(isLoadingStores = true, errorMessage = null) }
+
+        viewModelScope.launch {
+            try {
+                val (stores, canteens) = coroutineScope {
+                    val s = async { storeRepository.getAll() }
+                    val c = async { canteenRepository.getAll() }
+                    s.await() to c.await()
+                }
+
+                val canteenNames = canteens.associate { it.canteenId to it.canteenName }
+
+                val options = stores
+                    .map {
+                        AdminReportStoreOption(
+                            id = it.storeId,
+                            name = it.storeName,
+                            canteenName = canteenNames[it.canteenId].orEmpty()
+                        )
+                    }
+                    .sortedBy { it.displayName }
+
+                _uiState.update { state ->
+                    state.copy(
+                        stores = options,
+                        isLoadingStores = false,
+                        selectedStoreId = state.selectedStoreId
+                            ?.takeIf { id -> options.any { it.id == id } }
+                    )
+                }
+
+                _uiState.value.selectedStoreId?.let {
+                    loadSavedReports(it)
+                    loadReportIfReady()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoadingStores = false,
+                        errorMessage = "Unable to load stores. " +
+                                "Check your connection and try again."
+                    )
+                }
+            }
+        }
+    }
+
+    // Call after a report is saved, edited or deleted.
+    fun reloadReports() {
+        _uiState.value.selectedStoreId?.let(::loadSavedReports)
+    }
+
+    fun clearDateRange() {
+        reportJob?.cancel()
+        _uiState.update {
+            it.copy(
+                startDateMillis = null,
+                endDateMillis = null,
+                soldItems = emptyList(),
+                salesInSen = 0L,
+                isLoadingReport = false
+            )
+        }
+        reloadReports()
+    }
 
     fun onAction(action: AdminReportAction) {
         when (action) {
             is AdminReportAction.StoreSelected -> {
-                _uiState.update { state ->
-                    if (state.stores.any { it.id == action.storeId }) {
-                        state.copy(selectedStoreId = action.storeId)
-                    } else {
-                        state
-                    }
+                val exists = _uiState.value.stores.any { it.id == action.storeId }
+                if (!exists) return
+
+                _uiState.update {
+                    it.copy(
+                        selectedStoreId = action.storeId,
+                        availableReports = emptyList(),
+                        soldItems = emptyList(),
+                        salesInSen = 0L,
+                        errorMessage = null
+                    )
                 }
+                loadSavedReports(action.storeId)
+                loadReportIfReady()
             }
 
             is AdminReportAction.StartDateSelected -> {
-                _uiState.update {
-                    it.copy(startDateMillis = action.dateMillis)
-                }
+                _uiState.update { it.copy(startDateMillis = action.dateMillis) }
+                loadReportIfReady()
             }
 
             is AdminReportAction.EndDateSelected -> {
-                _uiState.update {
-                    it.copy(endDateMillis = action.dateMillis)
+                _uiState.update { it.copy(endDateMillis = action.dateMillis) }
+                loadReportIfReady()
+            }
+
+            AdminReportAction.RetryClicked -> {
+                val storeId = _uiState.value.selectedStoreId
+                if (storeId == null) {
+                    loadStores()
+                } else {
+                    loadSavedReports(storeId)
+                    loadReportIfReady()
                 }
             }
 
@@ -221,6 +284,96 @@ class AdminReportViewModel : ViewModel() {
             AdminReportAction.BackClicked,
             is AdminReportAction.ViewReportClicked,
             is AdminReportAction.SaveReportClicked -> Unit
+        }
+    }
+
+    private fun loadSavedReports(storeId: Int) {
+        reportsJob?.cancel()
+        _uiState.update { it.copy(isLoadingReports = true) }
+
+        reportsJob = viewModelScope.launch {
+            try {
+                val reports = reportRepository.getSavedReports(storeId).map {
+                    AdminAvailableReport(
+                        label = it.title,
+                        startDateMillis = it.startMillis,
+                        endDateMillis = it.endMillis,
+                        id = it.reportId,
+                        type = ReportType.fromDb(it.reportType)
+                    )
+                }
+
+                _uiState.update { state ->
+                    if (state.selectedStoreId != storeId) {
+                        state
+                    } else {
+                        state.copy(availableReports = reports, isLoadingReports = false)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoadingReports = false,
+                        errorMessage = "Unable to load saved reports. " +
+                                "Check your connection and try again."
+                    )
+                }
+            }
+        }
+    }
+
+    private fun loadReportIfReady() {
+        reportJob?.cancel()
+
+        val state = _uiState.value
+        val storeId = state.selectedStoreId
+        val start = state.startDateMillis
+        val end = state.endDateMillis
+
+        if (!state.isReportVisible || storeId == null || start == null || end == null) {
+            _uiState.update {
+                it.copy(soldItems = emptyList(), salesInSen = 0L, isLoadingReport = false)
+            }
+            return
+        }
+
+        _uiState.update { it.copy(isLoadingReport = true, errorMessage = null) }
+
+        reportJob = viewModelScope.launch {
+            try {
+                val rows = reportRepository.getSalesReport(storeId, start, end)
+
+                val items = rows.map {
+                    AdminReportSoldItem(
+                        id = it.itemId,
+                        storeId = storeId,
+                        name = it.itemName,
+                        category = it.itemCategory,
+                        soldCount = it.sold
+                    )
+                }
+                val salesInSen = rows.sumOf { (it.sales * 100).roundToLong() }
+
+                _uiState.update {
+                    it.copy(
+                        soldItems = items,
+                        salesInSen = salesInSen,
+                        isLoadingReport = false
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoadingReport = false,
+                        errorMessage = "Unable to load the report. " +
+                                "Check your connection and try again."
+                    )
+                }
+            }
         }
     }
 }

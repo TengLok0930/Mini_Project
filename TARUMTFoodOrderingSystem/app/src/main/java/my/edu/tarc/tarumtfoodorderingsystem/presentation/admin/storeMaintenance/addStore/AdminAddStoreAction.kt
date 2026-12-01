@@ -24,9 +24,23 @@ sealed interface AdminAddStoreAction {
         val message: String
     ) : AdminAddStoreAction
 
+    data object RetryCanteensClicked : AdminAddStoreAction
+
     data object RemoveImageClicked : AdminAddStoreAction
 
     data object CreateClicked : AdminAddStoreAction
+
+    data class PasswordChanged(
+        val value: String
+    ) : AdminAddStoreAction
+
+    data class ConfirmPasswordChanged(
+        val value: String
+    ) : AdminAddStoreAction
+
+    data object ConfirmCreateClicked : AdminAddStoreAction
+
+    data object DismissPasswordDialog : AdminAddStoreAction
 
     data object BackClicked : AdminAddStoreAction
 }

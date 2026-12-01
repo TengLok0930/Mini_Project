@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.customer.CustomerRepositoryImpl
 import kotlin.coroutines.cancellation.CancellationException
 
 data class RegisterUiState(
@@ -28,16 +29,18 @@ data class RegisterUiState(
 )
 
 // Register Service is to be deleted soon (delete for backend)
-fun interface RegistrationService {
+/*fun interface RegistrationService {
     suspend fun register(
         userId: Int,
         userName: String,
         email: String,
         password: String
     )
-}
+}*/
 
-class RegisterViewModel(private val registrationService: RegistrationService) : ViewModel() {
+class RegisterViewModel(
+    private val customerRepositoryImpl: CustomerRepositoryImpl
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(RegisterUiState())
     val uiState = _uiState.asStateFlow()
@@ -127,6 +130,8 @@ class RegisterViewModel(private val registrationService: RegistrationService) : 
         val userIdText = currentState.userId.trim()
         val userName = currentState.userName.trim()
         val email = currentState.email.trim()
+        val password = currentState.password.trim()
+        val confirmPassword = currentState.confirmPassword.trim()
 
         val userIdError = when {
             userIdText.isBlank() ->
@@ -219,7 +224,35 @@ class RegisterViewModel(private val registrationService: RegistrationService) : 
         }
 
         viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isLoading = true, registerError = null
+                )
+            }
+
             try {
+                val success = customerRepositoryImpl.register(
+                    userId = userIdText,
+                    name = userName.trim(),
+                    email = email.trim(),
+                    password = password.trim()
+                )
+
+                _uiState.update {
+                    if (success) {
+                        it.copy(
+                            isLoading = false, isRegistrationSuccessful = true
+                        )
+                    } else {
+                        it.copy(isLoading = false, registerError = "User already existed!!")
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(isLoading = false, registerError = "Registration failed!!")
+                }
+            }
+            /*try {
                 registrationService.register(
                     userId = validUserId,
                     userName = userName,
@@ -248,7 +281,7 @@ class RegisterViewModel(private val registrationService: RegistrationService) : 
                                     "and connection, then try again."
                     )
                 }
-            }
+            }*/
         }
     }
 

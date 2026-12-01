@@ -28,6 +28,10 @@ fun AdminCanteenRoute(
                     onNavigateToCreateCanteen()
                 }
 
+                AdminCanteenAction.RetryClicked -> {
+                    viewModel.loadCanteens()
+                }
+
                 is AdminCanteenAction.EditCanteenClicked -> {
                     val canteen = uiState.canteens.firstOrNull {
                         it.id == action.canteenId

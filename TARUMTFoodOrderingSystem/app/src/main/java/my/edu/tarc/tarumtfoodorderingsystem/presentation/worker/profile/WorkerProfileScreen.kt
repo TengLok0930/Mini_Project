@@ -87,20 +87,39 @@ fun WorkerProfileScreen(
 
                 item(key = "account_card") {
                     WorkerProfileCard {
-                        Text(
-                            text = uiState.accountTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.onSurface
-                        )
+                        when {
+                            uiState.isLoading -> {
+                                CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                            }
 
-                        Spacer(Modifier.height(10.dp))
+                            uiState.loadError != null -> {
+                                Text(
+                                    text = uiState.loadError,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.error
+                                )
+                                TextButton(
+                                    onClick = { onAction(WorkerProfileAction.RetryClicked) }
+                                ) { Text("Retry") }
+                            }
 
-                        Text(
-                            text = uiState.accountRole,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant
-                        )
+                            else -> {
+                                Text(
+                                    text = uiState.accountTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.onSurface
+                                )
+
+                                Spacer(Modifier.height(10.dp))
+
+                                Text(
+                                    text = uiState.accountRole,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant
+                                )
+                            }
+                        }
 
                         Box(
                             modifier = Modifier.fillMaxWidth(),
@@ -361,9 +380,8 @@ private fun WorkerChangePasswordDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = {
-                    onAction(WorkerProfileAction.SubmitPasswordChangeClicked)
-                }
+                onClick = { onAction(WorkerProfileAction.SubmitPasswordChangeClicked) },
+                enabled = !uiState.isSubmittingPassword
             ) {
                 Text("Change")
             }
