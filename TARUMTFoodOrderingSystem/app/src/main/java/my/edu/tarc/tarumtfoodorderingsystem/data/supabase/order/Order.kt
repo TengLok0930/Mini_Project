@@ -47,12 +47,16 @@ data class PendingOrderLine(
 data class PendingOrder(
     @SerialName("orderid")
     val orderId: Int,
+    @SerialName("orderstatus")
+    val orderStatus: String = "ORDERED",
     @SerialName("queueno")
     val queueNo: Int,
     @SerialName("ordertime")
     val orderTime: String? = null,
     @SerialName("totalamount")
     val totalAmount: Double,
+    @SerialName("collectedat")
+    val collectedAt: String? = null,
     val items: List<PendingOrderLine> = emptyList()
 )
 

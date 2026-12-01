@@ -96,11 +96,13 @@ class WorkerPendingOrderViewModel(
 
     private var workerId = 0
     private val processing = mutableSetOf<Int>()
+    private var completedLoaded = false
 
     init {
         viewModelScope.launch {
             loadStore()
             while (isActive) {
+                if (!completedLoaded) loadCompletedOrders()
                 refreshOrders()
                 delay(15_000L)
             }
@@ -158,7 +160,7 @@ class WorkerPendingOrderViewModel(
         }
     }
 
-    fun markOrderReady(orderId: Int): Boolean {
+    suspend fun markOrderReady(orderId: Int): Boolean {
         val state = _uiState.value
 
         val canMarkReady = state.orders.any {
@@ -167,21 +169,35 @@ class WorkerPendingOrderViewModel(
                     !it.isCancelled &&
                     it.status == OrderStatus.PREPARING
         }
-        if (!canMarkReady) return false
+        if (!canMarkReady || !processing.add(orderId)) return false
 
-        _uiState.update { current ->
-            current.copy(
-                orders = current.orders.map {
-                    if (it.id == orderId) it.copy(status = OrderStatus.READY) else it
-                },
-                expandedOrderId = null,
-                managingOrderId = null
-            )
+        return try {
+            orderRepository.markOrderReady(workerId, orderId)
+
+            _uiState.update { current ->
+                current.copy(
+                    orders = current.orders.map {
+                        if (it.id == orderId) it.copy(status = OrderStatus.READY) else it
+                    },
+                    expandedOrderId = null,
+                    managingOrderId = null,
+                    errorMessage = null
+                )
+            }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _uiState.update {
+                it.copy(errorMessage = "Unable to mark the order ready. Please try again.")
+            }
+            false
+        } finally {
+            processing.remove(orderId)
         }
-        return true
     }
 
-    fun confirmOrderCollection(orderId: Int): Boolean {
+    suspend fun confirmOrderCollection(orderId: Int): Boolean {
         val state = _uiState.value
 
         val canCollect = state.orders.any {
@@ -190,27 +206,41 @@ class WorkerPendingOrderViewModel(
                     !it.isCancelled &&
                     it.status == OrderStatus.READY
         }
-        if (!canCollect) return false
+        if (!canCollect || !processing.add(orderId)) return false
 
-        val collectedAtMillis = System.currentTimeMillis()
+        return try {
+            orderRepository.markOrderDelivered(workerId, orderId)
 
-        _uiState.update { current ->
-            current.copy(
-                orders = current.orders.map {
-                    if (it.id == orderId) {
-                        it.copy(
-                            status = OrderStatus.DELIVERED,
-                            collectedAtMillis = collectedAtMillis
-                        )
-                    } else {
-                        it
-                    }
-                },
-                expandedOrderId = null,
-                managingOrderId = null
-            )
+            val collectedAtMillis = System.currentTimeMillis()
+
+            _uiState.update { current ->
+                current.copy(
+                    orders = current.orders.map {
+                        if (it.id == orderId) {
+                            it.copy(
+                                status = OrderStatus.DELIVERED,
+                                collectedAtMillis = collectedAtMillis
+                            )
+                        } else {
+                            it
+                        }
+                    },
+                    expandedOrderId = null,
+                    managingOrderId = null,
+                    errorMessage = null
+                )
+            }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _uiState.update {
+                it.copy(errorMessage = "Unable to confirm collection. Please try again.")
+            }
+            false
+        } finally {
+            processing.remove(orderId)
         }
-        return true
     }
 
     private suspend fun loadStore() {
@@ -249,21 +279,52 @@ class WorkerPendingOrderViewModel(
         }
     }
 
+    private suspend fun loadCompletedOrders() {
+        val storeId = _uiState.value.storeId
+        if (storeId <= 0) return
+
+        try {
+            val completed = orderRepository.getCompletedByStore(storeId)
+                .map { it.toWorkerOrder(storeId) }
+            val completedIds = completed.map { it.id }.toSet()
+
+            _uiState.update { state ->
+                val localDelivered = state.orders.filter {
+                    it.status == OrderStatus.DELIVERED && it.id !in completedIds
+                }
+                state.copy(
+                    orders = state.orders.filter {
+                        it.status != OrderStatus.DELIVERED
+                    } + completed + localDelivered
+                )
+            }
+            completedLoaded = true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _uiState.update {
+                it.copy(errorMessage = "Unable to load completed orders. Retrying…")
+            }
+        }
+    }
+
     private suspend fun refreshOrders() {
         val storeId = _uiState.value.storeId
         if (storeId <= 0) return
 
         try {
-            val fetched = orderRepository.getPendingByStore(storeId)
+            val fetched = orderRepository.getActiveByStore(storeId)
                 .map { it.toWorkerOrder(storeId) }
 
+            if (processing.isNotEmpty()) return
+
             _uiState.update { state ->
-                val inProgress = state.orders.filter {
-                    it.status != OrderStatus.ORDERED
+                val delivered = state.orders.filter {
+                    it.status == OrderStatus.DELIVERED
                 }
-                val knownIds = inProgress.map { it.id }.toSet()
+                val deliveredIds = delivered.map { it.id }.toSet()
                 state.copy(
-                    orders = inProgress + fetched.filter { it.id !in knownIds },
+                    orders = fetched.filter { it.id !in deliveredIds } + delivered,
                     isLoading = false,
                     errorMessage = null
                 )
@@ -360,13 +421,14 @@ class WorkerPendingOrderViewModel(
     }
 }
 
+private fun String.toEpochMillisOrNull(): Long? =
+    runCatching { OffsetDateTime.parse(this).toInstant().toEpochMilli() }.getOrNull()
+
 private fun PendingOrder.toWorkerOrder(storeId: Int) = WorkerOrder(
     id = orderId,
     storeId = storeId,
     pickupNumber = queueNo,
-    createdAtMillis = orderTime
-        ?.let { runCatching { OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }
-        ?: 0L,
+    createdAtMillis = orderTime?.toEpochMillisOrNull() ?: 0L,
     items = items.mapIndexed { index, line ->
         WorkerOrderLine(
             id = index + 1,
@@ -375,5 +437,8 @@ private fun PendingOrder.toWorkerOrder(storeId: Int) = WorkerOrder(
             remarks = line.remark.orEmpty()
         )
     },
-    totalInSen = (totalAmount * 100).roundToLong()
+    totalInSen = (totalAmount * 100).roundToLong(),
+    status = runCatching { OrderStatus.valueOf(orderStatus.uppercase()) }
+        .getOrDefault(OrderStatus.ORDERED),
+    collectedAtMillis = collectedAt?.toEpochMillisOrNull()
 )

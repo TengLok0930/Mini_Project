@@ -9,11 +9,15 @@ interface OrderRepository {
     suspend fun getAll(): List<Order>
     suspend fun getById(id: Int): Order?
     suspend fun getPendingByStore(storeId: Int): List<PendingOrder>
+    suspend fun getActiveByStore(storeId: Int): List<PendingOrder>
+    suspend fun getCompletedByStore(storeId: Int): List<PendingOrder>
     suspend fun insert(order: NewOrder)
     suspend fun updateStatus(id: Int, status: String)
     suspend fun updateTotalAmount(id: Int, totalAmount: Double)
     suspend fun acceptOrder(workerId: Int, orderId: Int)
     suspend fun rejectOrder(workerId: Int, orderId: Int)
+    suspend fun markOrderReady(workerId: Int, orderId: Int)
+    suspend fun markOrderDelivered(workerId: Int, orderId: Int)
     suspend fun delete(id: Int)
 }
 
@@ -33,6 +37,14 @@ class OrderRepositoryImpl (
 
     override suspend fun getPendingByStore(storeId: Int): List<PendingOrder> =
         client.postgrest.rpc("get_pending_orders", StorePendingParams(storeId))
+            .decodeList<PendingOrder>()
+
+    override suspend fun getActiveByStore(storeId: Int): List<PendingOrder> =
+        client.postgrest.rpc("get_active_orders", StorePendingParams(storeId))
+            .decodeList<PendingOrder>()
+
+    override suspend fun getCompletedByStore(storeId: Int): List<PendingOrder> =
+        client.postgrest.rpc("get_completed_orders", StorePendingParams(storeId))
             .decodeList<PendingOrder>()
 
     override suspend fun insert(order: NewOrder) {
@@ -60,6 +72,14 @@ class OrderRepositoryImpl (
 
     override suspend fun rejectOrder(workerId: Int, orderId: Int) {
         client.postgrest.rpc("reject_order", OrderActionParams(workerId, orderId))
+    }
+
+    override suspend fun markOrderReady(workerId: Int, orderId: Int) {
+        client.postgrest.rpc("mark_order_ready", OrderActionParams(workerId, orderId))
+    }
+
+    override suspend fun markOrderDelivered(workerId: Int, orderId: Int) {
+        client.postgrest.rpc("mark_order_delivered", OrderActionParams(workerId, orderId))
     }
 
     override suspend fun delete(id: Int) {

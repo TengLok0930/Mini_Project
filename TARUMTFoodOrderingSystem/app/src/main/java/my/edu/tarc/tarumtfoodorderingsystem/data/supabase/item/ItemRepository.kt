@@ -6,6 +6,9 @@ import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.postgrest.rpc
 
+private const val MAX_ITEM_PRICE = 100.0
+private const val MAX_ITEM_STOCK = 1_000
+
 interface ItemRepository {
     suspend fun getAll(): List<Item>
     suspend fun getById(id: Int): Item?
@@ -51,6 +54,8 @@ class ItemRepositoryImpl (
         ).decodeList<StoreItemSummary>()
 
     override suspend fun insert(item: NewItem) {
+        requireValidPrice(item.unitPrice)
+        requireValidStock(item.stock)
         client.from("item")
             .insert(item)
     }
@@ -63,6 +68,8 @@ class ItemRepositoryImpl (
         stock: Int,
         image: String?
     ) {
+        requireValidPrice(price)
+        requireValidStock(stock)
         client.from("item")
             .update(
                 {
@@ -78,6 +85,7 @@ class ItemRepositoryImpl (
     }
 
     override suspend fun updatePrice(id: Int, price: Double) {
+        requireValidPrice(price)
         client.from("item")
             .update({ set("unitprice", price) }) {
                 filter { eq("itemid", id) }
@@ -85,6 +93,7 @@ class ItemRepositoryImpl (
     }
 
     override suspend fun updateStock(id: Int, stock: Int) {
+        requireValidStock(stock)
         client.from("item")
             .update({ set("stock", stock) }) {
                 filter { eq("itemid", id) }
@@ -92,6 +101,8 @@ class ItemRepositoryImpl (
     }
 
     override suspend fun updatePriceAndStock(id: Int, price: Double, stock: Int) {
+        requireValidPrice(price)
+        requireValidStock(stock)
         client.from("item")
             .update(
                 {
@@ -117,3 +128,14 @@ class ItemRepositoryImpl (
             }
     }
 }
+
+// Helpers
+private fun requireValidPrice(price: Double) =
+    require(price > 0.0 && price <= MAX_ITEM_PRICE) {
+        "Price must be greater than RM0.00 and at most RM100.00."
+    }
+
+private fun requireValidStock(stock: Int) =
+    require(stock in 0..MAX_ITEM_STOCK) {
+        "Stock must be between 0 and $MAX_ITEM_STOCK."
+    }

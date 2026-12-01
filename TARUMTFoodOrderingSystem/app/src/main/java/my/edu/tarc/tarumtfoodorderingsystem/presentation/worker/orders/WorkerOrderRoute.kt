@@ -2,8 +2,10 @@ package my.edu.tarc.tarumtfoodorderingsystem.presentation.worker.orders
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 
 @Composable
 fun WorkerOrderRoute(
@@ -13,11 +15,12 @@ fun WorkerOrderRoute(
     onNavigateToCompletedOrders: () -> Unit,
     onNavigateToItems: () -> Unit,
     onAcceptingOrdersChanged: (Boolean) -> Unit,
-    onMarkReadyForPickup: (Int) -> Boolean,
+    onMarkReadyForPickup: suspend (Int) -> Boolean,
     onNavigateToWorkerProfile: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
 
     WorkerOrderScreen(
         uiState = uiState,
@@ -47,12 +50,10 @@ fun WorkerOrderRoute(
                 }
 
                 is WorkerOrderAction.MarkReadyForPickupClicked -> {
-                    val updated = onMarkReadyForPickup(
-                        action.orderId
-                    )
-
-                    if (updated) {
-                        viewModel.onAction(action)
+                    scope.launch {
+                        if (onMarkReadyForPickup(action.orderId)) {
+                            viewModel.onAction(action)
+                        }
                     }
                 }
 
