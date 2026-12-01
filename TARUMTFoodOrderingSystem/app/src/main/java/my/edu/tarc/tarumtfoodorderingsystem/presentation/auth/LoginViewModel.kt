@@ -6,10 +6,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.customer.CustomerRepositoryImpl
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.worker.WorkerRepositoryImpl
 import kotlin.coroutines.cancellation.CancellationException
 
 // Temporary frontend role login
-enum class TestLoginRole {
+enum class UserRole {
     CUSTOMER,
     WORKER,
     ADMIN
@@ -24,19 +26,14 @@ data class LoginUiState(
     val passwordError: String? = null,
     val loginError: String? = null,
     val isLoginSuccessful: Boolean = false,
-    val loggedInRole: TestLoginRole? = null,
+    val loggedInRole: UserRole? = null,
     val loggedInUserId: Int? = null
 )
 
-// Login Authenticator is to be deleted soon (delete for backend)
-fun interface LoginAuthenticator {
-    suspend fun login(
-        userId: Int,
-        password: String
-    ): TestLoginRole
-}
-
-class LoginViewModel(private val authenticator: LoginAuthenticator) : ViewModel() {
+class LoginViewModel(
+    private val customerRepositoryImpl: CustomerRepositoryImpl,
+    private val workerRepositoryImpl: WorkerRepositoryImpl
+) : ViewModel() {
     private val _uiState = MutableStateFlow(LoginUiState())
     val uiState = _uiState.asStateFlow()
 
@@ -129,7 +126,73 @@ class LoginViewModel(private val authenticator: LoginAuthenticator) : ViewModel(
         }
 
         viewModelScope.launch {
+            _uiState.update {
+                it.copy(isLoading = true, loginError = null)
+            }
+
             try {
+                val user = currentState.userId
+                val password = currentState.password
+                if (user == "99999" && password == "ADMIN") {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            password = "",
+                            isPasswordVisible = false,
+                            loggedInUserId = (user).toIntOrNull(),
+                            loggedInRole = UserRole.ADMIN,
+                            isLoginSuccessful = true
+                        )
+                    }
+
+                    return@launch
+                }
+
+                val customer = customerRepositoryImpl.login(currentState.userId, currentState.password)
+                if (customer != null) {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            password = "",
+                            isPasswordVisible = false,
+                            loggedInUserId = (customer.userId).toIntOrNull(),
+                            loggedInRole = UserRole.CUSTOMER,
+                            isLoginSuccessful = true
+                        )
+                    }
+
+                    return@launch
+                }
+
+                val worker = workerRepositoryImpl.login(currentState.userId, currentState.password)
+                if (worker != null) {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            password = "",
+                            isPasswordVisible = false,
+                            loggedInUserId = (worker.userId).toIntOrNull(),
+                            loggedInRole = UserRole.WORKER,
+                            isLoginSuccessful = true
+                        )
+                    }
+
+                    return@launch
+                }
+
+                _uiState.update {
+                    it.copy(
+                        isLoading = false, loginError = "Invalid user ID or password!!"
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false, loginError = "Login failed!!"
+                    )
+                }
+            }
+            /*try {
                 val role = authenticator.login(
                     userId = validUserId,
                     password = currentState.password
@@ -155,7 +218,7 @@ class LoginViewModel(private val authenticator: LoginAuthenticator) : ViewModel(
                         loginError = "Incorrect User ID or password. Please try again."
                     )
                 }
-            }
+            }*/
         }
     }
 
@@ -174,6 +237,7 @@ class LoginViewModel(private val authenticator: LoginAuthenticator) : ViewModel(
 }
 
 // Front-end Validation (Should remove later)
+/*
 object AuthValidation {
 
     const val ADMIN_USER_ID = 99999
@@ -190,4 +254,4 @@ object AuthValidation {
         in 2200000..2799999 -> TestLoginRole.CUSTOMER
         else -> null
     }
-}
+}*/

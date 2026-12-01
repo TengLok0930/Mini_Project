@@ -14,7 +14,7 @@ fun LoginRoute(
     onDarkThemeChanged: (Boolean) -> Unit,
     onNavigateToOTPLogin: () -> Unit,
     onNavigateToRegister: () -> Unit,
-    onLoginSuccess: (TestLoginRole) -> Unit,
+    onLoginSuccess: (UserRole) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()

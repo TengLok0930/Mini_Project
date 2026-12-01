@@ -4,6 +4,9 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.worker.LoginResult
 
 interface WorkerRepository {
     suspend fun getAll(): List<Worker>
@@ -35,6 +38,7 @@ interface WorkerRepository {
     ): String
 
     suspend fun deleteStoreWithWorker(storeId: Int)
+    suspend fun login(userId: String, password: String): LoginResult?
 }
 
 class WorkerRepositoryImpl (
@@ -121,4 +125,13 @@ class WorkerRepositoryImpl (
             DeleteStoreWithWorkerParams(storeId = storeId)
         )
     }
+
+    override suspend fun login(userId: String, password: String): LoginResult? =
+        client.postgrest.rpc(
+            "login_worker",
+            buildJsonObject {
+                put("p_user_id", userId)
+                put("p_password", password)
+            }
+        ).decodeList<LoginResult>().firstOrNull()
 }

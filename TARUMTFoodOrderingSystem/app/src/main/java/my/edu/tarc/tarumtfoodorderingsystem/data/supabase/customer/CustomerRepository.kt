@@ -2,6 +2,9 @@ package my.edu.tarc.tarumtfoodorderingsystem.data.supabase.customer
 
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 interface CustomerRepository {
     suspend fun getAll(): List<Customer>
@@ -9,6 +12,8 @@ interface CustomerRepository {
     suspend fun insert(customer: NewCustomer)
     suspend fun updateName(id: Int, name: String)
     suspend fun delete(id: Int)
+    suspend fun login(userId: String, password: String): LoginResult?
+    suspend fun register(userId: String, name: String, email: String, password: String): Boolean
 }
 
 class CustomerRepositoryImpl (
@@ -43,4 +48,29 @@ class CustomerRepositoryImpl (
                 filter { eq("id", id) }
             }
     }
+
+    override suspend fun login(userId: String, password: String): LoginResult? =
+        client.postgrest.rpc(
+            "login_customer",
+            buildJsonObject {
+                put("p_user_id", userId)
+                put("p_password", password)
+            }
+        ).decodeList<LoginResult>().firstOrNull()
+
+    override suspend fun register(
+        userId: String,
+        name: String,
+        email: String,
+        password: String
+    ): Boolean =
+        client.postgrest.rpc(
+            "register_customer",
+            buildJsonObject {
+                put("p_user_id", userId)
+                put("p_name", name)
+                put("p_email", email)
+                put("p_password", password)
+            }
+        ).decodeAs<Boolean>()
 }

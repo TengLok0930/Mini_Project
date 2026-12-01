@@ -43,6 +43,7 @@ import my.edu.tarc.tarumtfoodorderingsystem.data.local.UserPreferencesRepository
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.canteen.CanteenImageStorageImpl
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.canteen.CanteenRepository
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.canteen.CanteenRepositoryImpl
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.customer.CustomerRepositoryImpl
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.item.ItemImageStorage
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.item.ItemImageStorageImpl
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.item.ItemRepository
@@ -81,17 +82,15 @@ import my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.storeMaintenance.
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.storeMaintenance.addStore.AdminAddStoreViewModel
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.storeMaintenance.editStore.AdminEditStoreRoute
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.storeMaintenance.editStore.AdminEditStoreViewModel
-import my.edu.tarc.tarumtfoodorderingsystem.presentation.auth.LoginAuthenticator
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.auth.LoginRoute
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.auth.LoginViewModel
-import my.edu.tarc.tarumtfoodorderingsystem.presentation.auth.TestLoginRole
+import my.edu.tarc.tarumtfoodorderingsystem.presentation.auth.UserRole
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.auth.emailLogin.EmailLoginRoute
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.auth.emailLogin.EmailLoginViewModel
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.auth.otp.OTPLoginRoute
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.auth.otp.OTPLoginViewModel
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.auth.register.RegisterRoute
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.auth.register.RegisterViewModel
-import my.edu.tarc.tarumtfoodorderingsystem.presentation.auth.register.RegistrationService
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.canteen.CanteenRoute
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.canteen.CanteenViewModel
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.cart.CartRoute
@@ -278,8 +277,6 @@ object AppRoutes {
 
 @Composable
 fun AppNavHost(
-    authRepository: LoginAuthenticator,
-    registrationService: RegistrationService,
     userPreferencesRepository: UserPreferencesRepository,
     isDarkTheme: Boolean,
     onDarkThemeChanged: (Boolean) -> Unit,
@@ -290,6 +287,7 @@ fun AppNavHost(
     val context = LocalContext.current
 
     // REPOSITORY (PUT BACKEND REPOSITORY HERE)
+    val customerRepository = remember { CustomerRepositoryImpl(SupabaseClient.supabase) }
     val canteenRepository = remember { CanteenRepositoryImpl(SupabaseClient.supabase) }
     val canteenImageStorage = remember { CanteenImageStorageImpl(SupabaseClient.supabase) }
     val storeRepository = remember { StoreRepositoryImpl(SupabaseClient.supabase) }
@@ -301,7 +299,7 @@ fun AppNavHost(
     val reportRepository = remember { ReportRepositoryImpl(SupabaseClient.supabase) }
 
     // Navigation helpers
-    fun navigateAfterLogin(role: TestLoginRole, userId: Int? = null) {
+    fun navigateAfterLogin(role: UserRole, userId: Int? = null) {
         scope.launch {
             try {
                 userPreferencesRepository.saveLogin(role.name, userId)
@@ -314,9 +312,9 @@ fun AppNavHost(
             }
 
             val destination = when (role) {
-                TestLoginRole.CUSTOMER -> AppRoutes.CUSTOMER
-                TestLoginRole.WORKER -> AppRoutes.WORKER
-                TestLoginRole.ADMIN -> AppRoutes.ADMIN
+                UserRole.CUSTOMER -> AppRoutes.CUSTOMER
+                UserRole.WORKER -> AppRoutes.WORKER
+                UserRole.ADMIN -> AppRoutes.ADMIN
             }
 
             navController.navigate(destination) {
@@ -502,7 +500,8 @@ fun AppNavHost(
         ) {
             val loginViewModel: LoginViewModel = viewModel {
                 LoginViewModel(
-                    authenticator = authRepository
+                    customerRepositoryImpl = customerRepository,
+                    workerRepositoryImpl = workerRepository
                 )
             }
 
@@ -520,8 +519,8 @@ fun AppNavHost(
                         launchSingleTop = true
                     }
                 },
-                onLoginSuccess = { role ->
-                    navigateAfterLogin(role, loginViewModel.uiState.value.loggedInUserId)
+                onLoginSuccess = { UserRole ->
+                    navigateAfterLogin(UserRole, loginViewModel.uiState.value.loggedInUserId)
                 }
             )
         }
@@ -608,9 +607,9 @@ fun AppNavHost(
                                 ignoreCase = true
                             )
                         ) {
-                            TestLoginRole.WORKER
+                            UserRole.WORKER
                         } else {
-                            TestLoginRole.CUSTOMER
+                            UserRole.CUSTOMER
                         }
 
                         navigateAfterLogin(role)
@@ -622,7 +621,7 @@ fun AppNavHost(
         composable(AppRoutes.REGISTER) {
             val registerViewModel: RegisterViewModel = viewModel {
                 RegisterViewModel(
-                    registrationService = registrationService
+                    customerRepositoryImpl = customerRepository
                 )
             }
 

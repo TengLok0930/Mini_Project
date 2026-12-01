@@ -77,3 +77,8 @@ data class ChangeWorkerPasswordParams(
     @SerialName("p_new_password")
     val newPassword: String
 )
+
+@Serializable
+data class LoginResult(
+    @SerialName("user_id") val userId: String
+)
