@@ -22,10 +22,15 @@ sealed interface RegisterAction {
         val value: String
     ) : RegisterAction
 
+    data class OtpCodeChanged(
+        val value: String
+    ) : RegisterAction
+
     data object TogglePasswordVisibility : RegisterAction
 
     data object ToggleConfirmPasswordVisibility : RegisterAction
 
+    data object SendCodeClicked : RegisterAction
     data object RegisterClicked : RegisterAction
 
     data object BackClicked : RegisterAction
