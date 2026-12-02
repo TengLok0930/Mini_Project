@@ -107,6 +107,16 @@ fun CustomerProfileScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
+                uiState.loadError?.let { message ->
+                    item(key = "load_error") {
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.error
+                        )
+                    }
+                }
+
                 item(key = "account_heading") {
                     Text(
                         text = "My Account",
@@ -340,10 +350,19 @@ fun CustomerProfileScreen(
                 Text("Delete account?")
             },
             text = {
-                Text(
-                    "This permanently deletes your account and cannot " +
-                            "be undone."
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "This permanently deletes your account and cannot " +
+                                "be undone."
+                    )
+                    uiState.deleteError?.let { message ->
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.error
+                        )
+                    }
+                }
             },
             confirmButton = {
                 TextButton(
@@ -354,7 +373,8 @@ fun CustomerProfileScreen(
                     },
                     colors = ButtonDefaults.textButtonColors(
                         contentColor = colors.error
-                    )
+                    ),
+                    enabled = !uiState.isDeleting
                 ) {
                     Text("Delete")
                 }
@@ -587,7 +607,8 @@ private fun ChangePasswordDialog(
             TextButton(
                 onClick = {
                     onAction(CustomerProfileAction.SubmitPasswordChangeClicked)
-                }
+                },
+                enabled = !uiState.isChangingPassword
             ) {
                 Text("Change")
             }

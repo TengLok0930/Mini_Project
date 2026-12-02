@@ -19,7 +19,7 @@ fun VoucherRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        viewModel.refreshAvailability()
+        viewModel.refresh()
     }
 
     VoucherScreen(

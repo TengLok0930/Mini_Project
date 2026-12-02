@@ -14,17 +14,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.voucher.Voucher
 import java.math.BigDecimal
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 import my.edu.tarc.tarumtfoodorderingsystem.ui.components.AppTopBar
 import my.edu.tarc.tarumtfoodorderingsystem.ui.components.CustomerBottomBar
 import my.edu.tarc.tarumtfoodorderingsystem.ui.components.CustomerTab
-import my.edu.tarc.tarumtfoodorderingsystem.ui.theme.TARUMTFoodOrderingSystemTheme
 
 @Composable
 fun VoucherScreen(
@@ -33,7 +29,7 @@ fun VoucherScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    val vouchers = uiState.availableVouchers
+    val vouchers = uiState.vouchers
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -111,7 +107,31 @@ fun VoucherScreen(
                     }
                 }
 
-                if (vouchers.isEmpty()) {
+                uiState.errorMessage?.let { message ->
+                    item(key = "voucher_error") {
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.error
+                        )
+                    }
+                }
+
+                if (uiState.isLoading && vouchers.isEmpty()) {
+                    item(key = "vouchers_loading") {
+                        Text(
+                            text = "Loading vouchers…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+                }
+
+                if (
+                    vouchers.isEmpty() &&
+                    !uiState.isLoading &&
+                    uiState.errorMessage == null
+                ) {
                     item(key = "vouchers_empty") {
                         Text(
                             text = "You have no available vouchers.",
@@ -123,13 +143,9 @@ fun VoucherScreen(
 
                 items(
                     items = vouchers,
-                    key = { voucher ->
-                        voucher.id
-                    }
+                    key = { voucher -> voucher.voucherId }
                 ) { voucher ->
-                    CustomerVoucherCard(
-                        voucher = voucher
-                    )
+                    CustomerVoucherCard(voucher = voucher)
                 }
             }
         }
@@ -138,27 +154,19 @@ fun VoucherScreen(
 
 @Composable
 private fun CustomerVoucherCard(
-    voucher: CustomerVoucher
+    voucher: Voucher
 ) {
     val colors = MaterialTheme.colorScheme
+    val type = voucher.type
 
-    val minimumSpend = remember(voucher.minimumSpendInSen) {
-        String.format(
-            Locale.US,
-            "RM %,.2f",
-            BigDecimal.valueOf(voucher.minimumSpendInSen, 2)
-        )
-    }
-
-    val validUntil = remember(voucher.expiresAtMillis) {
-        // The expiry cutoff is exclusive.
-        // One millisecond before it gives the last valid date.
-        SimpleDateFormat(
-            "d MMM yyyy",
-            Locale.ENGLISH
-        ).format(
-            Date(voucher.expiresAtMillis - 1L)
-        )
+    val minimumSpend = remember(type) {
+        type?.let {
+            String.format(
+                Locale.US,
+                "RM %,.2f",
+                BigDecimal.valueOf(it.minimumSpendInSen, 2)
+            )
+        }
     }
 
     Surface(
@@ -172,33 +180,35 @@ private fun CustomerVoucherCard(
                 .padding(20.dp)
         ) {
             Text(
-                text = voucher.type.displayName,
+                text = type?.displayName ?: voucher.voucherType,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = colors.secondary
             )
 
-            Spacer(Modifier.height(12.dp))
+            if (voucher.description.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
 
-            Text(
-                text = "Min. spend $minimumSpend",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant
-            )
+                Text(
+                    text = voucher.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+            }
 
-            Spacer(Modifier.height(10.dp))
+            minimumSpend?.let { amount ->
+                Spacer(Modifier.height(12.dp))
 
-            Text(
-                text = "Valid until $validUntil",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant
-            )
+                Text(
+                    text = "Min. spend $amount",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant
+                )
+            }
 
             Spacer(Modifier.height(20.dp))
 
-            HorizontalDivider(
-                color = colors.outlineVariant
-            )
+            HorizontalDivider(color = colors.outlineVariant)
 
             Spacer(Modifier.height(20.dp))
 

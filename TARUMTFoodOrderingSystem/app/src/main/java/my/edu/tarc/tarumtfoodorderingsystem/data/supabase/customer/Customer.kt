@@ -23,3 +23,11 @@ data class NewCustomer (
 data class LoginResult(
     @SerialName("user_id") val userId: String
 )
+
+@Serializable
+data class CustomerProfile(
+    val name: String,
+    @SerialName("total_spent") val totalSpent: Double,
+    @SerialName("orders_this_month") val ordersThisMonth: Int,
+    @SerialName("voucher_count") val voucherCount: Int
+)
