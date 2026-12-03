@@ -384,6 +384,85 @@ class RegisterViewModel(
                 if (updateOtpTimers()) break
             }
         }
+
+        _uiState.update { it.copy(emailError = null, registerError = null) }
+        sendDummyOtp(email)
+    }
+
+    private fun updateOtpCode(value: String) {
+        val state = _uiState.value
+        if (!state.isOtpSent || state.isOtpExpired) return
+
+        if (value.length <= OTP_LENGTH && value.all { it in '0'..'9' }) {
+            _uiState.update {
+                it.copy(otpCode = value, otpError = null, registerError = null)
+            }
+        }
+    }
+
+    // Dummy: no email is sent. Replace the body when the backend exists.
+    private fun sendDummyOtp(email: String) {
+        otpEmail = email
+        val now = SystemClock.elapsedRealtime()
+        otpExpiresAt = now + OTP_VALIDITY_MILLIS
+        otpResendAt = now + OTP_RESEND_MILLIS
+
+        _uiState.update {
+            it.copy(
+                isOtpSent = true,
+                otpCode = "",
+                otpError = null,
+                otpInfo = "Test mode: use $DUMMY_OTP_CODE. No email was sent."
+            )
+        }
+
+        updateOtpTimers()
+
+        otpTimerJob?.cancel()
+        otpTimerJob = viewModelScope.launch {
+            while (isActive) {
+                delay(500)
+                if (updateOtpTimers()) break
+            }
+        }
+    }
+
+    // Returns true when both timers have finished.
+    private fun updateOtpTimers(): Boolean {
+        if (!_uiState.value.isOtpSent) return true
+
+        val now = SystemClock.elapsedRealtime()
+        val remaining = otpSecondsUntil(otpExpiresAt, now)
+        val resend = otpSecondsUntil(otpResendAt, now)
+
+        _uiState.update {
+            it.copy(
+                otpRemainingSeconds = remaining,
+                otpResendSeconds = resend,
+                otpCode = if (remaining == 0) "" else it.otpCode
+            )
+        }
+        return remaining == 0 && resend == 0
+    }
+
+    private fun invalidateOtp(message: String?) {
+        otpTimerJob?.cancel()
+        otpEmail = null
+        _uiState.update {
+            it.copy(
+                otpCode = "",
+                otpError = null,
+                otpInfo = message,
+                isOtpSent = false,
+                otpRemainingSeconds = 0,
+                otpResendSeconds = 0
+            )
+        }
+    }
+
+    private fun otpSecondsUntil(deadline: Long, now: Long): Int {
+        val millis = (deadline - now).coerceAtLeast(0L)
+        return ((millis + 999L) / 1000L).toInt()
     }
 
     // Returns true when both timers have finished.
