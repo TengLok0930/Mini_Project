@@ -66,6 +66,7 @@ fun PaymentScreen(
                             uiState.totalToPayInSen
                         ),
                         enabled = uiState.canPay,
+                        isLoading = uiState.isPlacingOrder,
                         onClick = {
                             onAction(PaymentAction.PayClicked)
                         },

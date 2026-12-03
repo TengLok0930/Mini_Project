@@ -9,7 +9,7 @@ data class otpCode (
     val id: Int,
     @SerialName("email")
     val email: String,
-    @SerialName("code_hash")
+    @SerialName("code_has")
     val codeHash: String,
     @SerialName("purpose")
     val purpose: String,
@@ -20,6 +20,5 @@ data class otpCode (
     @SerialName("used")
     val used: Boolean,
     @SerialName("created_at")
-    val createdAt: String ?= null,
+    val createdAt: String ?= null
 )
-

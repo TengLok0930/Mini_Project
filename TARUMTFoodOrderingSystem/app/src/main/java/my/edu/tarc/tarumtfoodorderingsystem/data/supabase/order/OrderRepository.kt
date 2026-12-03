@@ -8,10 +8,12 @@ import io.github.jan.supabase.postgrest.rpc
 interface OrderRepository {
     suspend fun getAll(): List<Order>
     suspend fun getById(id: Int): Order?
+    suspend fun getOrderReceipt(userId: Int, orderId: Int): OrderReceipt
     suspend fun getPendingByStore(storeId: Int): List<PendingOrder>
     suspend fun getActiveByStore(storeId: Int): List<PendingOrder>
     suspend fun getCompletedByStore(storeId: Int): List<PendingOrder>
     suspend fun insert(order: NewOrder)
+    suspend fun placeOrder(params: PlaceOrderParams): PlacedOrder
     suspend fun updateStatus(id: Int, status: String)
     suspend fun updateTotalAmount(id: Int, totalAmount: Double)
     suspend fun acceptOrder(workerId: Int, orderId: Int)
@@ -35,6 +37,10 @@ class OrderRepositoryImpl (
             .select { filter { eq("id", id) } }
             .decodeSingleOrNull<Order>()
 
+    override suspend fun getOrderReceipt(userId: Int, orderId: Int): OrderReceipt =
+        client.postgrest.rpc("get_order_receipt", OrderReceiptParams(userId, orderId))
+            .decodeAs<OrderReceipt>()
+
     override suspend fun getPendingByStore(storeId: Int): List<PendingOrder> =
         client.postgrest.rpc("get_pending_orders", StorePendingParams(storeId))
             .decodeList<PendingOrder>()
@@ -51,6 +57,9 @@ class OrderRepositoryImpl (
         client.from("order")
             .insert(order)
     }
+
+    override suspend fun placeOrder(params: PlaceOrderParams): PlacedOrder =
+        client.postgrest.rpc("place_order", params).decodeAs<PlacedOrder>()
 
     override suspend fun updateStatus(id: Int, status: String) {
         client.from("order")

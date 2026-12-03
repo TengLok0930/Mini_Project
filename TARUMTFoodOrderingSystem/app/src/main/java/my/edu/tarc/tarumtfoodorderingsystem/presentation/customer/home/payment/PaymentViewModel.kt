@@ -9,12 +9,20 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import my.edu.tarc.tarumtfoodorderingsystem.data.local.UserPreferencesRepository
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.order.OrderRepository
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.order.PlaceOrderItem
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.order.PlaceOrderParams
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.order.PlacedOrder
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.voucher.Voucher
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.voucher.VoucherRepository
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.cart.CartUiState
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.cart.CustomerCartItem
-import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.profile.voucher.CustomerVoucher
-import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.profile.voucher.customerVoucherSampleData
+import kotlin.coroutines.cancellation.CancellationException
 
 enum class PaymentMethod(
     val displayName: String
@@ -23,10 +31,6 @@ enum class PaymentMethod(
     FPX("Online banking (FPX)")
 }
 
-/**
- * Local checkout details prepared for a future payment integration.
- * Creating this object does not charge the customer.
- */
 data class PaymentRequest(
     val storeId: Int,
     val items: List<CustomerCartItem>,
@@ -39,40 +43,44 @@ data class PaymentRequest(
 
 data class PaymentUiState(
     val cart: CartUiState,
-    val selectedMethod: PaymentMethod =
-        PaymentMethod.TOUCH_N_GO_EWALLET,
-    val appliedVoucher: CustomerVoucher? = null,
+    val selectedMethod: PaymentMethod = PaymentMethod.TOUCH_N_GO_EWALLET,
+    val appliedVoucher: Voucher? = null,
     val discountInSen: Long = 0L,
     val showVoucherDialog: Boolean = false,
     val voucherInput: String = "",
     val voucherInputError: String? = null,
     val voucherIssue: String? = null,
-    val checkoutError: String? = null
+    val checkoutError: String? = null,
+    val isCheckingVoucher: Boolean = false,
+    val isPlacingOrder: Boolean = false
 ) {
     val totalToPayInSen: Long
-        get() = (
-                cart.subtotalInSen - discountInSen
-                ).coerceAtLeast(0L)
+        get() = (cart.subtotalInSen - discountInSen).coerceAtLeast(0L)
 
     val canPay: Boolean
         get() = cart.canProceedToPayment &&
                 cart.subtotalInSen > 0L &&
-                voucherIssue == null
+                voucherIssue == null &&
+                !isPlacingOrder
 }
 
 private data class PaymentFormState(
-    val selectedMethod: PaymentMethod =
-        PaymentMethod.TOUCH_N_GO_EWALLET,
-    val appliedVoucher: CustomerVoucher? = null,
+    val selectedMethod: PaymentMethod = PaymentMethod.TOUCH_N_GO_EWALLET,
+    val appliedVoucher: Voucher? = null,
     val showVoucherDialog: Boolean = false,
     val voucherInput: String = "",
     val voucherInputError: String? = null,
     val checkoutError: String? = null,
+    val isCheckingVoucher: Boolean = false,
+    val isPlacingOrder: Boolean = false,
     val lastValidationAtMillis: Long = System.currentTimeMillis()
 )
 
 class PaymentViewModel(
-    private val cartState: StateFlow<CartUiState>
+    private val cartState: StateFlow<CartUiState>,
+    private val userPreferencesRepository: UserPreferencesRepository,
+    private val voucherRepository: VoucherRepository,
+    private val orderRepository: OrderRepository
 ) : ViewModel() {
 
     private var paymentSubmitted = false
@@ -81,36 +89,25 @@ class PaymentViewModel(
         paymentSubmitted = false
     }
 
-    private val vouchers = customerVoucherSampleData()
-
-    private val formState = MutableStateFlow(
-        PaymentFormState()
-    )
+    private val formState = MutableStateFlow(PaymentFormState())
 
     val uiState: StateFlow<PaymentUiState> = combine(
         cartState,
         formState
     ) { cart, form ->
-        buildUiState(
-            cart = cart,
-            form = form,
-            nowMillis = System.currentTimeMillis()
-        )
+        buildUiState(cart = cart, form = form)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = buildUiState(
             cart = cartState.value,
-            form = formState.value,
-            nowMillis = System.currentTimeMillis()
+            form = formState.value
         )
     )
 
     fun refreshValidation() {
         formState.update {
-            it.copy(
-                lastValidationAtMillis = System.currentTimeMillis()
-            )
+            it.copy(lastValidationAtMillis = System.currentTimeMillis())
         }
     }
 
@@ -118,10 +115,7 @@ class PaymentViewModel(
         when (action) {
             is PaymentAction.PaymentMethodSelected -> {
                 formState.update {
-                    it.copy(
-                        selectedMethod = action.method,
-                        checkoutError = null
-                    )
+                    it.copy(selectedMethod = action.method, checkoutError = null)
                 }
             }
 
@@ -137,25 +131,17 @@ class PaymentViewModel(
 
             PaymentAction.DismissVoucherClicked -> {
                 formState.update {
-                    it.copy(
-                        showVoucherDialog = false,
-                        voucherInputError = null
-                    )
+                    it.copy(showVoucherDialog = false, voucherInputError = null)
                 }
             }
 
             is PaymentAction.VoucherCodeChanged -> {
                 formState.update {
-                    it.copy(
-                        voucherInput = action.code,
-                        voucherInputError = null
-                    )
+                    it.copy(voucherInput = action.code, voucherInputError = null)
                 }
             }
 
-            PaymentAction.ApplyVoucherClicked -> {
-                applyVoucher()
-            }
+            PaymentAction.ApplyVoucherClicked -> applyVoucher()
 
             PaymentAction.RemoveVoucherClicked -> {
                 formState.update {
@@ -177,113 +163,142 @@ class PaymentViewModel(
     }
 
     private fun applyVoucher() {
-        val code = formState.value.voucherInput
-            .trim()
-            .uppercase(Locale.ROOT)
+        val form = formState.value
+        if (form.isCheckingVoucher) return
 
-        val voucher = vouchers.firstOrNull {
-            it.code.uppercase(Locale.ROOT) == code
-        }
+        val code = form.voucherInput.trim().uppercase(Locale.ROOT)
 
-        val error = when {
-            code.isBlank() -> {
-                "Enter a voucher code."
-            }
-
-            voucher == null -> {
-                "This voucher code is invalid."
-            }
-
-            else -> {
-                validateVoucher(
-                    voucher = voucher,
-                    subtotalInSen = cartState.value.subtotalInSen,
-                    nowMillis = System.currentTimeMillis()
-                )
-            }
-        }
-
-        if (error != null) {
-            formState.update {
-                it.copy(
-                    voucherInputError = error
-                )
-            }
-
+        if (code.isBlank()) {
+            formState.update { it.copy(voucherInputError = "Enter a voucher code.") }
             return
         }
 
-        val validVoucher = voucher ?: return
-
         formState.update {
-            it.copy(
-                appliedVoucher = validVoucher,
-                voucherInput = validVoucher.code,
-                voucherInputError = null,
-                showVoucherDialog = false,
-                checkoutError = null
-            )
+            it.copy(isCheckingVoucher = true, voucherInputError = null)
+        }
+
+        viewModelScope.launch {
+            try {
+                val userId = userPreferencesRepository.userId.first() ?: 0
+                val voucher = if (userId > 0) {
+                    voucherRepository.getByCode(userId, code)
+                } else {
+                    null
+                }
+
+                val error = if (voucher == null) {
+                    "This voucher code is invalid."
+                } else {
+                    validateVoucher(voucher, cartState.value.subtotalInSen)
+                }
+
+                if (error != null || voucher == null) {
+                    formState.update {
+                        it.copy(isCheckingVoucher = false, voucherInputError = error)
+                    }
+                    return@launch
+                }
+
+                formState.update {
+                    it.copy(
+                        appliedVoucher = voucher,
+                        voucherInput = voucher.code,
+                        voucherInputError = null,
+                        showVoucherDialog = false,
+                        checkoutError = null,
+                        isCheckingVoucher = false
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                formState.update {
+                    it.copy(
+                        isCheckingVoucher = false,
+                        voucherInputError = "Unable to check this voucher. Please try again."
+                    )
+                }
+            }
         }
     }
 
-    fun createPaymentRequest(): PaymentRequest? {
+    /** Creates the order, payment (PENDING), item rows and receipt. */
+    suspend fun placeOrder(): PlacedOrder? {
+        if (paymentSubmitted) return null
 
-        if (paymentSubmitted) {
-            return null
-        }
-
-        val currentState = buildUiState(
+        val current = buildUiState(
             cart = cartState.value,
-            form = formState.value,
-            nowMillis = System.currentTimeMillis()
+            form = formState.value
         )
 
-        if (!currentState.canPay) {
+        if (!current.canPay) {
             formState.update {
                 it.copy(
-                    checkoutError = currentState.voucherIssue
+                    checkoutError = current.voucherIssue
                         ?: "Your cart is unavailable or contains invalid quantities.",
                     lastValidationAtMillis = System.currentTimeMillis()
                 )
             }
+            return null
+        }
 
+        val userId = userPreferencesRepository.userId.first() ?: 0
+
+        if (userId <= 0) {
+            formState.update {
+                it.copy(
+                    checkoutError = "Your session has expired. " +
+                            "Please log out and sign in again."
+                )
+            }
             return null
         }
 
         paymentSubmitted = true
+        formState.update { it.copy(isPlacingOrder = true, checkoutError = null) }
 
-        return PaymentRequest(
-            storeId = currentState.cart.storeId,
-            items = currentState.cart.items.toList(),
-            paymentMethod = currentState.selectedMethod,
-            subtotalInSen = currentState.cart.subtotalInSen,
-            voucherCode = currentState.appliedVoucher?.code,
-            discountInSen = currentState.discountInSen,
-            totalInSen = currentState.totalToPayInSen
-        )
+        return try {
+            val placed = orderRepository.placeOrder(
+                PlaceOrderParams(
+                    userId = userId,
+                    storeId = current.cart.storeId,
+                    method = current.selectedMethod.displayName,
+                    redeemCode = current.appliedVoucher?.code,
+                    items = current.cart.items.map { item ->
+                        PlaceOrderItem(
+                            itemId = item.menuItemId,
+                            quantity = item.quantity,
+                            remark = remarkFor(item)
+                        )
+                    }
+                )
+            )
+
+            formState.update { it.copy(isPlacingOrder = false) }
+            placed
+        } catch (e: CancellationException) {
+            paymentSubmitted = false
+            formState.update { it.copy(isPlacingOrder = false) }
+            throw e
+        } catch (e: Exception) {
+            paymentSubmitted = false
+            formState.update {
+                it.copy(isPlacingOrder = false, checkoutError = checkoutMessage(e))
+            }
+            null
+        }
     }
 
     private fun buildUiState(
         cart: CartUiState,
-        form: PaymentFormState,
-        nowMillis: Long
+        form: PaymentFormState
     ): PaymentUiState {
         val voucherIssue = form.appliedVoucher?.let { voucher ->
-            validateVoucher(
-                voucher = voucher,
-                subtotalInSen = cart.subtotalInSen,
-                nowMillis = nowMillis
-            )
+            validateVoucher(voucher, cart.subtotalInSen)
         }
 
-        val discount = if (
-            form.appliedVoucher != null &&
-            voucherIssue == null
-        ) {
-            calculateDiscount(
-                voucher = form.appliedVoucher,
-                subtotalInSen = cart.subtotalInSen
-            )
+        val discount = if (form.appliedVoucher != null && voucherIssue == null) {
+            calculateDiscount(form.appliedVoucher, cart.subtotalInSen)
         } else {
             0L
         }
@@ -297,61 +312,71 @@ class PaymentViewModel(
             voucherInput = form.voucherInput,
             voucherInputError = form.voucherInputError,
             voucherIssue = voucherIssue,
-            checkoutError = form.checkoutError
+            checkoutError = form.checkoutError,
+            isCheckingVoucher = form.isCheckingVoucher,
+            isPlacingOrder = form.isPlacingOrder
         )
     }
 }
 
-private fun validateVoucher(
-    voucher: CustomerVoucher,
-    subtotalInSen: Long,
-    nowMillis: Long
-): String? {
+private fun remarkFor(item: CustomerCartItem): String =
+    listOfNotNull(
+        item.drinkSummary?.takeIf { it.isNotBlank() },
+        item.remarks.takeIf { it.isNotBlank() }
+    ).joinToString(" · ")
+
+private fun checkoutMessage(e: Exception): String {
+    val text = e.message.orEmpty()
+
     return when {
-        nowMillis >= voucher.expiresAtMillis -> {
-            "This voucher has expired. Remove it or enter another code."
-        }
+        "not accepting orders" in text ->
+            "This store is not accepting orders right now."
 
-        subtotalInSen < voucher.minimumSpendInSen -> {
-            "Spend at least " +
-                    formatPaymentAmount(voucher.minimumSpendInSen) +
-                    " to use this voucher."
-        }
+        "stock" in text || "no longer available" in text ->
+            "Some items are out of stock. Please update your cart."
 
-        else -> null
+        "voucher" in text.lowercase(Locale.ROOT) || "Spend at least" in text ->
+            "This voucher can no longer be used. Remove it and try again."
+
+        else ->
+            "Unable to place your order. Check your connection and try again."
+    }
+}
+
+private fun validateVoucher(
+    voucher: Voucher,
+    subtotalInSen: Long
+): String? {
+    val type = voucher.type ?: return "This voucher type is not supported."
+
+    return if (subtotalInSen < type.minimumSpendInSen) {
+        "Spend at least " +
+                formatPaymentAmount(type.minimumSpendInSen) +
+                " to use this voucher."
+    } else {
+        null
     }
 }
 
 private fun calculateDiscount(
-    voucher: CustomerVoucher,
+    voucher: Voucher,
     subtotalInSen: Long
 ): Long {
-    val discount = if (voucher.type.percentageOff > 0) {
+    val type = voucher.type ?: return 0L
+
+    val discount = if (type.percentageOff > 0) {
         BigDecimal.valueOf(subtotalInSen)
-            .multiply(
-                BigDecimal.valueOf(
-                    voucher.type.percentageOff.toLong()
-                )
-            )
-            .divide(
-                BigDecimal.valueOf(100L),
-                0,
-                RoundingMode.DOWN
-            )
+            .multiply(BigDecimal.valueOf(type.percentageOff.toLong()))
+            .divide(BigDecimal.valueOf(100L), 0, RoundingMode.DOWN)
             .longValueExact()
     } else {
-        voucher.type.fixedDiscountInSen
+        type.fixedDiscountInSen
     }
 
-    return discount.coerceIn(
-        minimumValue = 0L,
-        maximumValue = subtotalInSen.coerceAtLeast(0L)
-    )
+    return discount.coerceIn(0L, subtotalInSen.coerceAtLeast(0L))
 }
 
-internal fun formatPaymentAmount(
-    amountInSen: Long
-): String {
+internal fun formatPaymentAmount(amountInSen: Long): String {
     return String.format(
         Locale.US,
         "RM %,.2f",
