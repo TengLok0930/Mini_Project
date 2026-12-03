@@ -21,11 +21,21 @@ data class NewCustomer (
 )
 @Serializable
 data class LoginResult(
-    @SerialName("userid") val userId: String
+    @SerialName("user_id") val userId: String
 )
+
 @Serializable
 data class OtpLoginResult(
-    @SerialName("userid")
+    @SerialName("user_id")
     val userId: Long,
     val role: String
+)
+
+
+@Serializable
+data class CustomerProfile(
+    val name: String,
+    @SerialName("total_spent") val totalSpent: Double,
+    @SerialName("orders_this_month") val ordersThisMonth: Int,
+    @SerialName("voucher_count") val voucherCount: Int
 )

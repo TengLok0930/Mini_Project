@@ -3,6 +3,7 @@ package my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.payment.
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -92,6 +93,26 @@ fun PaymentSuccessScreen(
                 .consumeWindowInsets(innerPadding),
             contentAlignment = Alignment.TopCenter
         ) {
+            if (uiState.isLoading || uiState.errorMessage != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (uiState.isLoading) {
+                        CircularProgressIndicator()
+                    } else {
+                        Text(
+                            text = uiState.errorMessage.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+                }
+                return@Box
+            }
+
             LazyColumn(
                 modifier = Modifier
                     .widthIn(max = 560.dp)
@@ -196,7 +217,7 @@ fun PaymentSuccessScreen(
                             }
 
                             Text(
-                                text = "Status: ${uiState.status.displayName}",
+                                text = "Status: ${uiState.statusText}",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.secondary

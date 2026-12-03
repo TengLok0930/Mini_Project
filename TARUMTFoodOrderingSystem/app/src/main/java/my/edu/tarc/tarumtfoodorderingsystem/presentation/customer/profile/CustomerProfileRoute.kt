@@ -3,6 +3,8 @@ package my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.profile
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
@@ -18,6 +20,10 @@ fun CustomerProfileRoute(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refresh()
+    }
 
     CustomerProfileScreen(
         uiState = uiState,
@@ -95,9 +101,9 @@ fun CustomerProfileRoute(
                 }
 
                 CustomerProfileAction.ConfirmDeleteAccountClicked -> {
-                    // TODO: Delete the account and its data first.
-                    viewModel.dismissDeleteConfirmation()
-                    onDeleteAccountRequested()
+                    viewModel.confirmDeleteAccount(
+                        onDeleted = onDeleteAccountRequested
+                    )
                 }
             }
         }

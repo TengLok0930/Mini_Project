@@ -34,6 +34,57 @@ data class NewOrder (
 )
 
 @Serializable
+data class PlaceOrderItem(
+    @SerialName("itemid") val itemId: Int,
+    val quantity: Int,
+    val remark: String
+)
+
+@Serializable
+data class PlaceOrderParams(
+    @SerialName("p_user_id") val userId: Int,
+    @SerialName("p_store_id") val storeId: Int,
+    @SerialName("p_method") val method: String,
+    @SerialName("p_redeem_code") val redeemCode: String?,
+    @SerialName("p_items") val items: List<PlaceOrderItem>
+)
+
+@Serializable
+data class PlacedOrder(
+    @SerialName("orderid") val orderId: Int,
+    @SerialName("queueno") val queueNo: Int,
+    val subtotal: Double,
+    val discount: Double,
+    val total: Double
+)
+
+@Serializable
+data class OrderReceiptParams(
+    @SerialName("p_user_id")
+    val userId: Int,
+    @SerialName("p_order_id")
+    val orderId: Int
+)
+
+@Serializable
+data class OrderReceipt(
+    @SerialName("orderid")
+    val orderId: Int,
+    @SerialName("orderstatus")
+    val orderStatus: String,
+    @SerialName("queueno")
+    val queueNo: Int,
+    @SerialName("storename")
+    val storeName: String,
+    @SerialName("canteenname")
+    val canteenName: String,
+    val subtotal: Double,
+    val discount: Double,
+    val total: Double,
+    val method: String? = null
+)
+
+@Serializable
 data class PendingOrderLine(
     @SerialName("itemid")
     val itemId: Int,

@@ -47,28 +47,6 @@ class EmailLoginViewModel(
         }
     }
 
-/*    private fun validateEmail() { // Need to add check email is in database
-        val email = _uiState.value.email.trim()
-
-        val error = when {
-            email.isBlank() -> "Please enter your registered email."
-
-            !Patterns.EMAIL_ADDRESS.matcher(email).matches() -> "Please enter a valid email address."
-
-            else -> null
-        }
-
-        _uiState.update {
-            it.copy(
-                email = email,
-                emailError = error,
-                pendingEmail = if (error == null) email else null
-            )
-        }
-
-        sendCode()
-    }*/
-
     private fun sendCode() {
         val email = _uiState.value.email.trim()
 
