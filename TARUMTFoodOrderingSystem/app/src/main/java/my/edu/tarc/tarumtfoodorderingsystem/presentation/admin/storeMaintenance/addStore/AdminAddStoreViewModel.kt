@@ -18,6 +18,7 @@ import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.store.StoreImageStorag
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.store.storeImageBaseName
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.worker.WorkerRepository
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.storeMaintenance.StoreCanteenOption
+import my.edu.tarc.tarumtfoodorderingsystem.presentation.auth.passwordStrengthError
 
 data class AdminAddStoreUiState(
     val name: String = "",
@@ -236,13 +237,7 @@ class AdminAddStoreViewModel(
         val name = state.name.trim()
         val password = state.password
 
-        val passwordError = when {
-            password.length < MIN_PASSWORD_LENGTH ->
-                "Password must be at least 8 characters."
-            password != state.confirmPassword ->
-                "Passwords do not match."
-            else -> null
-        }
+        val passwordError = passwordStrengthError(password) ?: if (password != state.confirmPassword) "Passwords do not match." else null
 
         if (passwordError != null) {
             _uiState.update { it.copy(passwordError = passwordError) }
@@ -316,6 +311,5 @@ class AdminAddStoreViewModel(
     private companion object {
         const val MAX_NAME_LENGTH = 100
         const val MAX_IMAGE_DIMENSION = 100
-        const val MIN_PASSWORD_LENGTH = 8
     }
 }

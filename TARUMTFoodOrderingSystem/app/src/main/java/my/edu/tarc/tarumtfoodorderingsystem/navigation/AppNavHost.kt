@@ -714,7 +714,8 @@ fun AppNavHost(
                 StoreViewModel(
                     canteenId = canteenId,
                     canteenRepository = canteenRepository,
-                    storeRepository = storeRepository
+                    storeRepository = storeRepository,
+                    itemRepository = itemRepository
                 )
             }
 
@@ -800,7 +801,9 @@ fun AppNavHost(
                 MenuViewModel(
                     storeId = storeId,
                     storeName = storeName,
-                    canteenName = canteenName
+                    canteenName = canteenName,
+                    menuRepository = menuRepository,
+                    itemRepository = itemRepository
                 )
             }
 
@@ -856,7 +859,9 @@ fun AppNavHost(
             }
 
             val menuViewModel = customerMenuViewModel(
-                menuEntry = menuEntry
+                menuEntry = menuEntry,
+                menuRepository = menuRepository,
+                itemRepository = itemRepository
             )
 
             val cartViewModel = customerCartViewModel(
@@ -2131,7 +2136,9 @@ fun AppNavHost(
 
 @Composable
 private fun customerMenuViewModel(
-    menuEntry: NavBackStackEntry
+    menuEntry: NavBackStackEntry,
+    menuRepository: MenuRepository,
+    itemRepository: ItemRepository
 ): MenuViewModel {
     val arguments = requireNotNull(
         menuEntry.arguments
@@ -2145,7 +2152,9 @@ private fun customerMenuViewModel(
             storeName = arguments.getString("storeName")
                 ?: "Store",
             canteenName = arguments.getString("canteenName")
-                .orEmpty()
+                .orEmpty(),
+            menuRepository = menuRepository,
+            itemRepository = itemRepository
         )
     }
 }

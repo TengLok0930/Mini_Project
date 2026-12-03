@@ -1,9 +1,11 @@
 package my.edu.tarc.tarumtfoodorderingsystem.presentation.auth.register
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -32,6 +35,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -55,6 +62,7 @@ fun RegisterScreen(
 ) {
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
+    var showTips by remember { mutableStateOf(false) }
 
     val interactionsEnabled =
         !uiState.isLoading && !uiState.isRegistrationSuccessful
@@ -99,12 +107,31 @@ fun RegisterScreen(
                             vertical = 16.dp
                         )
                 ) {
-                    AppBackButton(
-                        enabled = interactionsEnabled,
-                        onClick = {
-                            onAction(RegisterAction.BackClicked)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AppBackButton(
+                            enabled = interactionsEnabled,
+                            onClick = {
+                                onAction(RegisterAction.BackClicked)
+                            }
+                        )
+
+                        Spacer(Modifier.weight(1f))
+
+                        IconButton(
+                            onClick = { showTips = true },
+                            enabled = interactionsEnabled
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.info_40px),
+                                contentDescription = "Registration tips",
+                                tint = colors.onSurfaceVariant,
+                                modifier = Modifier.size(28.dp)
+                            )
                         }
-                    )
+                    }
 
                     Spacer(Modifier.height(16.dp))
 
@@ -117,7 +144,7 @@ fun RegisterScreen(
 
                     Spacer(Modifier.height(28.dp))
 
-                    RegisterFieldLabel(text = "User ID")
+                    RegisterFieldLabel(text = "Staff or Student ID")
 
                     Spacer(Modifier.height(8.dp))
 
@@ -407,6 +434,10 @@ fun RegisterScreen(
                 }
             }
         }
+
+        if (showTips) {
+            RegisterTipsDialog(onDismiss = { showTips = false })
+        }
     }
 }
 
@@ -460,6 +491,47 @@ private fun registerTextFieldColors() = TextFieldDefaults.colors(
     disabledIndicatorColor = Color.Transparent,
     errorIndicatorColor = Color.Transparent
 )
+
+@Composable
+private fun RegisterTipsDialog(
+    onDismiss: () -> Unit
+) {
+    val tips = listOf(
+        "Use your Intranet ID for Staff or Student ID.",
+        "Must use your registered TAR UMT email",
+        "Look in your email for the Verification Code.",
+        "Password must include at least 1 letter and 1 number.",
+        "Password must be at least 8 characters long.",
+        "Re-enter your password in Confirm Password."
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Registration tips",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                tips.forEach { tip ->
+                    Text(
+                        text = "•  $tip",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Got it")
+            }
+        }
+    )
+}
 
 // Helper
 private fun formatRegisterOtpTime(seconds: Int): String {

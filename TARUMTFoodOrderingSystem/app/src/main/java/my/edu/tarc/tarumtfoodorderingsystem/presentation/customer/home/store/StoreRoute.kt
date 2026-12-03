@@ -3,6 +3,8 @@ package my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.store
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.canteen.CanteenAction
 
@@ -18,6 +20,10 @@ fun StoreRoute(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refresh()
+    }
 
     StoreScreen(
         uiState = uiState,

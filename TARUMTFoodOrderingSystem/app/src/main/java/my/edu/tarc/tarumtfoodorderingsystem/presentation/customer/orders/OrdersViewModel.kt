@@ -3,7 +3,6 @@ package my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.orders
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import java.util.Calendar
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
@@ -11,8 +10,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import my.edu.tarc.tarumtfoodorderingsystem.data.local.UserPreferencesRepository
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.order.OrderRepository
-import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.order.OrderRepositoryImpl
-import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.payment.PaymentRequest
 
 enum class OrderStatus(
     val displayName: String

@@ -13,6 +13,8 @@ interface ItemRepository {
     suspend fun getAll(): List<Item>
     suspend fun getById(id: Int): Item?
     suspend fun getByMenuIds(menuIds: List<Int>): List<Item>
+    suspend fun getStoreItemCounts(): List<StoreItemCount>
+    suspend fun getSoldByStore(storeId: Int): List<ItemSold>
     suspend fun getStoreItemSummaries(storeId: Int): List<StoreItemSummary>
     suspend fun insert(item: NewItem)
     suspend fun update(id: Int, name: String, category: String, price: Double, stock: Int, image: String?)
@@ -46,6 +48,14 @@ class ItemRepositoryImpl (
             }
             .decodeList<Item>()
     }
+
+    override suspend fun getStoreItemCounts(): List<StoreItemCount> =
+        client.postgrest.rpc("get_store_item_counts")
+            .decodeList<StoreItemCount>()
+
+    override suspend fun getSoldByStore(storeId: Int): List<ItemSold> =
+        client.postgrest.rpc("get_store_item_sold", StoreIdParams(storeId))
+            .decodeList<ItemSold>()
 
     override suspend fun getStoreItemSummaries(storeId: Int): List<StoreItemSummary> =
         client.postgrest.rpc(

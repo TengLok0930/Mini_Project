@@ -21,7 +21,7 @@ class VoucherRepositoryImpl(
         client.from("voucher")
             .select {
                 filter {
-                    eq("ownBy", userId)
+                    eq("ownby", userId)
                     eq("redeemcode", code.trim().uppercase())
                 }
             }

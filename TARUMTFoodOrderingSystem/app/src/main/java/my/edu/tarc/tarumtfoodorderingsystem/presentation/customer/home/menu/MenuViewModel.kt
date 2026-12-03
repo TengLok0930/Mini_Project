@@ -1,8 +1,12 @@
 package my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.menu
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.item.ItemRepository
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.menu.MenuRepository
 
 enum class CustomerItemType {
     FOOD,
@@ -65,82 +69,77 @@ data class MenuUiState(
 }
 
 class MenuViewModel(
-    storeId: Int,
-    storeName: String,
-    canteenName: String
+    private val storeId: Int,
+    private val storeName: String,
+    private val canteenName: String,
+    private val menuRepository: MenuRepository,
+    private val itemRepository: ItemRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
         MenuUiState(
             storeId = storeId,
             storeName = storeName,
-            canteenName = canteenName,
-            items = createSampleMenuItems(
-                storeId = storeId
-            )
+            canteenName = canteenName
         )
     )
 
     val uiState = _uiState.asStateFlow()
+
+    init {
+        loadMenu()
+    }
+
+    private fun loadMenu() {
+        viewModelScope.launch {
+            try {
+                val menuList = menuRepository.getByStoreId(storeId)
+
+                val menuIds = mutableListOf<Int>()
+                for (menu in menuList){
+                    menuIds.add(menu.menuId)
+                }
+
+                val itemList = itemRepository.getByMenuIds(menuIds)
+
+                val sold = try {
+                    itemRepository.getSoldByStore(storeId).associate { it.itemId to it.sold }
+                } catch (e: Exception) {
+                    emptyMap()
+                }
+
+                val menuItems = mutableListOf<CustomerMenuItem>()
+                for (item in itemList) {
+                    var type = CustomerItemType.FOOD
+                    if (item.itemType.equals("Beverage", ignoreCase = true)) {
+                        type = CustomerItemType.BEVERAGE
+                    }
+
+                    menuItems.add(
+                        CustomerMenuItem(
+                            id = item.itemId,
+                            storeId = storeId,
+                            name = item.itemName,
+                            category = item.itemCategory,
+                            priceInSen = Math.round(item.unitPrice * 100),
+                            quantitySold = sold[item.itemId] ?: 0,
+                            quantityRemaining = item.stock,
+                            imageUrl = item.image,
+                            itemType = type
+                        )
+                    )
+                }
+
+                _uiState.value = MenuUiState(
+                    storeId = storeId,
+                    storeName = storeName,
+                    canteenName = canteenName,
+                    items = menuItems
+                )
+            } catch (e: Exception) {
+
+            }
+        }
+    }
 }
 
-/**
- * Frontend sample data only.
- *
- * Each store currently receives the same demonstration menu,
- * with the items associated with the selected store ID.
- *
- * Replace this with repository data when persistence is added.
- */
-private fun createSampleMenuItems(
-    storeId: Int
-): List<CustomerMenuItem> {
-    return listOf(
-        CustomerMenuItem(
-            id = 1,
-            storeId = storeId,
-            name = "Chicken Rice",
-            category = "Rice",
-            priceInSen = 650L,
-            quantitySold = 320,
-            quantityRemaining = 125
-        ),
-        CustomerMenuItem(
-            id = 2,
-            storeId = storeId,
-            name = "Chicken Chop Rice",
-            category = "Rice",
-            priceInSen = 750L,
-            quantitySold = 240,
-            quantityRemaining = 110
-        ),
-        CustomerMenuItem(
-            id = 3,
-            storeId = storeId,
-            name = "Ipoh Hor Fun",
-            category = "Noodles",
-            priceInSen = 700L,
-            quantitySold = 150,
-            quantityRemaining = 105
-        ),
-        CustomerMenuItem(
-            id = 4,
-            storeId = storeId,
-            name = "Fried Rice",
-            category = "Rice",
-            priceInSen = 600L,
-            quantitySold = 80,
-            quantityRemaining = 35
-        ),
-        CustomerMenuItem(
-            id = 5,
-            storeId = storeId,
-            name = "Teh",
-            category = "Beverages",
-            priceInSen = 320L,
-            quantitySold = 53,
-            quantityRemaining = 31,
-            itemType = CustomerItemType.BEVERAGE
-        )
-    )
-}

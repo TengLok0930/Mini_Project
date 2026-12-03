@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.customer.CustomerRepositoryImpl
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.otpCode.OtpPurpose
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.otpCode.OtpRepositoryImpl
-import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.otpCode.otpCode
+import my.edu.tarc.tarumtfoodorderingsystem.presentation.auth.passwordStrengthError
 
 data class RegisterUiState(
     val userId: String = "",
@@ -44,23 +44,41 @@ data class RegisterUiState(
         get() = isOtpSent && otpRemainingSeconds <= 0
 
     val isEmailValid: Boolean
-        get() = isValidTarcEmail(email.trim())
+        get() = emailErrorFor(email.trim(), userId.trim()) == null
 
     val canSendOtp: Boolean
         get() = otpResendSeconds <= 0 && isEmailValid && !isSendingOtp
 }
 
-private fun isValidTarcEmail(email: String): Boolean =
-    Patterns.EMAIL_ADDRESS.matcher(email).matches()
+private val STAFF_ID_REGEX = Regex("""[0-9]{4}""")
+private val STUDENT_ID_REGEX = Regex("""2[2-7][0-9]{5}""")
 
-private fun emailErrorFor(email: String): String? = when {
+private val STAFF_EMAIL_REGEX = Regex(
+    """[^@\s]+@tarc\.edu\.my""",
+    RegexOption.IGNORE_CASE
+)
+private val STUDENT_EMAIL_REGEX = Regex(
+    """[^@\s]+@student\.tarc\.edu\.my""",
+    RegexOption.IGNORE_CASE
+)
+
+private fun emailErrorFor(email: String, userId: String): String? = when {
     email.isBlank() ->
         "Please enter your email address."
 
     !Patterns.EMAIL_ADDRESS.matcher(email).matches() ->
         "Please enter a valid email address."
 
-    else -> null
+    STAFF_ID_REGEX.matches(userId) ->
+        if (STAFF_EMAIL_REGEX.matches(email)) null
+        else "Staff email is invalid."
+
+    STUDENT_ID_REGEX.matches(userId) ->
+        if (STUDENT_EMAIL_REGEX.matches(email)) null
+        else "Student email is invalid."
+
+    else ->
+        "Enter a valid Staff or Student ID first."
 }
 
 class RegisterViewModel(
@@ -172,8 +190,7 @@ class RegisterViewModel(
         val userIdText = currentState.userId.trim()
         val userName = currentState.userName.trim()
         val email = currentState.email.trim()
-        val password = currentState.password.trim()
-        val confirmPassword = currentState.confirmPassword.trim()
+        val password = currentState.password
         val otpCode = currentState.otpCode.trim()
 
         val userIdError = when {
@@ -205,17 +222,13 @@ class RegisterViewModel(
             null
         }
 
-        val emailError = emailErrorFor(email)
+        val emailError = emailErrorFor(email, userIdText)
 
         val passwordError = when {
             currentState.password.isBlank() ->
                 "Please enter a password."
 
-            currentState.password.length < MIN_PASSWORD_LENGTH ->
-                "Password must contain at least " +
-                        "$MIN_PASSWORD_LENGTH characters."
-
-            else -> null
+            else -> passwordStrengthError(currentState.password)
         }
 
         val confirmPasswordError = when {
@@ -322,7 +335,7 @@ class RegisterViewModel(
         if (state.otpResendSeconds > 0 || state.isSendingOtp) return
 
         val email = state.email.trim()
-        val emailError = emailErrorFor(email)
+        val emailError = emailErrorFor(email, state.userId.trim())
 
         if (emailError != null) {
             _uiState.update { it.copy(emailError = emailError) }
@@ -431,7 +444,6 @@ class RegisterViewModel(
     }
 
     private companion object {
-        const val MIN_PASSWORD_LENGTH = 8
         const val MIN_USER_NAME_LENGTH = 2
         const val MAX_USER_NAME_LENGTH = 50
 
