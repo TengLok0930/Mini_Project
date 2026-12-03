@@ -4,6 +4,11 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.orders.CustomerOrder
+import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.orders.CustomerOrderLine
+import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.orders.OrderStatus
 
 interface OrderRepository {
     suspend fun getAll(): List<Order>
@@ -21,6 +26,7 @@ interface OrderRepository {
     suspend fun markOrderReady(workerId: Int, orderId: Int)
     suspend fun markOrderDelivered(workerId: Int, orderId: Int)
     suspend fun delete(id: Int)
+    suspend fun getCustomerOrders(userId: Long): List<CustomerOrder>
 }
 
 class OrderRepositoryImpl (
@@ -97,4 +103,24 @@ class OrderRepositoryImpl (
                 filter { eq("id", id) }
             }
     }
+
+    override suspend fun getCustomerOrders(userId: Long): List<CustomerOrder> {
+        return client.postgrest
+            .rpc("get_customer_orders", buildJsonObject { put("p_userid", JsonPrimitive(userId)) })
+            .decodeList<OrderDto>()
+            .map { it.toCustomerOrder() }
+    }
 }
+
+private fun OrderDto.toCustomerOrder() = CustomerOrder(
+    id = id,
+    pickupNumber = pickupNumber,
+    placedAtMillis = placedAtMillis,
+    status = OrderStatus.valueOf(status),
+    items = items.map {
+        CustomerOrderLine(it.id, it.name, it.quantity, it.remarks, it.drinkOption)
+    },
+    totalInSen = totalInSen,
+    storeName = storeName,
+    canteenName = canteenName
+)

@@ -124,3 +124,29 @@ data class OrderActionParams(
     @SerialName("p_order_id")
     val orderId: Int
 )
+@Serializable
+data class OrderLineDto(
+    val id: Int,
+    val name: String,
+    val quantity: Int,
+    val remarks: String? = null,
+    @SerialName("drink_option")
+    val drinkOption: String? = null
+)
+
+@Serializable
+data class OrderDto(
+    val id: Int,
+    @SerialName("pickup_number")
+    val pickupNumber: String,
+    @SerialName("placed_at_millis")
+    val placedAtMillis: Long,
+    val status: String,
+    @SerialName("total_in_sen")
+    val totalInSen: Long,
+    @SerialName("store_name")
+    val storeName: String,
+    @SerialName("canteen_name")
+    val canteenName: String,
+    val items: List<OrderLineDto>
+)

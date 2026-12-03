@@ -1060,9 +1060,12 @@ fun AppNavHost(
                 )
             }
 
-            val ordersViewModel: OrdersViewModel = viewModel(
-                viewModelStoreOwner = customerEntry
-            )
+            val ordersViewModel: OrdersViewModel = viewModel {
+                OrdersViewModel(
+                    orderRepositoryImpl = orderRepository,
+                    userPreferencesRepository = userPreferencesRepository
+                )
+            }
 
             OrdersRoute(
                 viewModel = ordersViewModel,
@@ -1103,7 +1106,12 @@ fun AppNavHost(
                 }
             }
         ) {
-            val purchaseHistoryViewModel: PurchaseHistoryViewModel = viewModel()
+            val purchaseHistoryViewModel: PurchaseHistoryViewModel = viewModel {
+                PurchaseHistoryViewModel(
+                    orderRepositoryImpl = orderRepository,
+                    userPreferencesRepository = userPreferencesRepository
+                )
+            }
 
             PurchaseHistoryRoute(
                 viewModel = purchaseHistoryViewModel,

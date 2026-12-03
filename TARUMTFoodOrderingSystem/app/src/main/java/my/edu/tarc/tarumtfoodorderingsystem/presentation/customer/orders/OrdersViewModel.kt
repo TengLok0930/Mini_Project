@@ -1,9 +1,17 @@
 package my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.orders
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import java.util.Calendar
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import my.edu.tarc.tarumtfoodorderingsystem.data.local.UserPreferencesRepository
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.order.OrderRepository
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.order.OrderRepositoryImpl
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.payment.PaymentRequest
 
 enum class OrderStatus(
@@ -93,209 +101,31 @@ data class OrdersUiState(
         }
 }
 
-class OrdersViewModel : ViewModel() {
+class OrdersViewModel(
+    private val orderRepositoryImpl: OrderRepository,
+    private val userPreferencesRepository: UserPreferencesRepository
+) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(
-        OrdersUiState(
-            orders = customerOrderSampleData()
-        )
-    )
+    private val _uiState = MutableStateFlow(OrdersUiState())
 
     val uiState = _uiState.asStateFlow()
 
-    // Frontend functions
-    fun completeDemoPayment(
-        request: PaymentRequest,
-        storeName: String,
-        canteenName: String
-    ): CustomerOrder? {
-        val state = _uiState.value
+    init {
+        loadOrders()
+    }
 
-        // Reserve pickup numbers already used by active orders.
-        val usedPickupNumbers = state.activeOrders
-            .mapNotNull {
-                it.pickupNumber.toIntOrNull()
+    fun loadOrders() {
+        viewModelScope.launch {
+            try {
+                val userId = userPreferencesRepository.userId.first()
+                    ?: return@launch
+
+                val orders = orderRepositoryImpl.getCustomerOrders(userId.toLong())
+                _uiState.update { it.copy(orders = orders) }
+            } catch (e: Exception) {
+                Log.e("OrdersViewModel", "Failed to load orders", e)
             }
-            .toSet()
-
-        val pickupNumber = (1..999).firstOrNull {
-            it !in usedPickupNumbers
-        } ?: return null
-
-        val nextOrderId = (
-                state.orders.maxOfOrNull {
-                    it.id
-                } ?: 0
-                ) + 1
-
-        val order = CustomerOrder(
-            id = nextOrderId,
-            pickupNumber = pickupNumber
-                .toString()
-                .padStart(3, '0'),
-            placedAtMillis = System.currentTimeMillis(),
-            status = OrderStatus.ORDERED,
-            items = request.items.map { cartItem ->
-                CustomerOrderLine(
-                    id = cartItem.id,
-                    name = cartItem.name,
-                    quantity = cartItem.quantity,
-                    remarks = cartItem.remarks
-                        .trim()
-                        .takeIf { it.isNotBlank() },
-                    drinkOption = cartItem.drinkSummary
-                )
-            },
-            totalInSen = request.totalInSen,
-            storeName = storeName,
-            canteenName = canteenName,
-            estimatedWaitMinutes = null
-        )
-
-        _uiState.value = state.copy(
-            orders = state.orders + order
-        )
-
-        return order
+        }
     }
-}
-
-/**
- * Shared frontend fixtures for Orders and Purchase History.
- * These are not live orders or calculated checkout totals.
- */
-internal fun customerOrderSampleData(): List<CustomerOrder> {
-    fun sampleTime(
-        daysAgo: Int,
-        hour: Int,
-        minute: Int
-    ): Long {
-        return Calendar.getInstance().apply {
-            add(Calendar.DAY_OF_YEAR, -daysAgo)
-            set(Calendar.HOUR_OF_DAY, hour)
-            set(Calendar.MINUTE, minute)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-    }
-
-    return listOf(
-        CustomerOrder(
-            id = 1040,
-            pickupNumber = "040",
-            placedAtMillis = sampleTime(
-                daysAgo = 0,
-                hour = 12,
-                minute = 15
-            ),
-            status = OrderStatus.READY,
-            items = listOf(
-                CustomerOrderLine(
-                    id = 1,
-                    name = "Ipoh Hor Fun",
-                    quantity = 1
-                )
-            ),
-            totalInSen = 700L,
-            storeName = "Chicken Rice",
-            canteenName = "Yum Yum Cafeteria"
-        ),
-        CustomerOrder(
-            id = 1042,
-            pickupNumber = "042",
-            placedAtMillis = sampleTime(
-                daysAgo = 0,
-                hour = 12,
-                minute = 24
-            ),
-            status = OrderStatus.PREPARING,
-            items = listOf(
-                CustomerOrderLine(
-                    id = 2,
-                    name = "Chicken Rice",
-                    quantity = 1,
-                    remarks = "Less rice"
-                ),
-                CustomerOrderLine(
-                    id = 3,
-                    name = "Chicken Chop Rice",
-                    quantity = 1
-                )
-            ),
-            totalInSen = 2150L,
-            storeName = "Chicken Rice",
-            canteenName = "Yum Yum Cafeteria",
-            estimatedWaitMinutes = 2
-        ),
-        CustomerOrder(
-            id = 1036,
-            pickupNumber = "036",
-            placedAtMillis = sampleTime(
-                daysAgo = 8,
-                hour = 12,
-                minute = 30
-            ),
-            status = OrderStatus.DELIVERED,
-            items = listOf(
-                CustomerOrderLine(
-                    id = 4,
-                    name = "Chicken Rice",
-                    quantity = 1
-                )
-            ),
-            storeName = "Chicken Rice",
-            canteenName = "Yum Yum Cafeteria",
-            totalInSen = 650L
-        ),
-        CustomerOrder(
-            id = 1028,
-            pickupNumber = "028",
-            placedAtMillis = sampleTime(
-                daysAgo = 9,
-                hour = 13,
-                minute = 10
-            ),
-            status = OrderStatus.DELIVERED,
-            items = listOf(
-                CustomerOrderLine(
-                    id = 5,
-                    name = "Chicken Chop Rice",
-                    quantity = 1,
-                    remarks = "Blackpepper Sauce"
-                ),
-                CustomerOrderLine(
-                    id = 6,
-                    name = "Chicken Chop Rice",
-                    quantity = 1,
-                    remarks = "Thai Sauce"
-                )
-            ),
-            storeName = "Chicken Rice",
-            canteenName = "Yum Yum Cafeteria",
-            totalInSen = 1500L
-        ),
-        CustomerOrder(
-            id = 1031,
-            pickupNumber = "031",
-            placedAtMillis = sampleTime(
-                daysAgo = 10,
-                hour = 12,
-                minute = 45
-            ),
-            status = OrderStatus.DELIVERED,
-            items = listOf(
-                CustomerOrderLine(
-                    id = 7,
-                    name = "Teh",
-                    quantity = 1,
-                    remarks = "Less sugar",
-                    drinkOption = "Cold · Takeaway"
-                )
-            ),
-            storeName = "Chicken Rice",
-            canteenName = "Yum Yum Cafeteria",
-            totalInSen = 420L
-        )
-    )
 }
 
