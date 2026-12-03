@@ -54,6 +54,8 @@ import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.report.ReportRepositor
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.store.StoreImageStorageImpl
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.store.StoreRepository
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.store.StoreRepositoryImpl
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.order.OrderRepositoryImpl
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.otpCode.OtpRepositoryImpl
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.worker.WorkerRepositoryImpl
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.adminPanel.AdminPanelRoute
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.adminPanel.AdminPanelViewModel
@@ -297,6 +299,22 @@ fun AppNavHost(
     val itemRepository = remember { ItemRepositoryImpl(SupabaseClient.supabase) }
     val itemImageStorage = remember { ItemImageStorageImpl(SupabaseClient.supabase) }
     val reportRepository = remember { ReportRepositoryImpl(SupabaseClient.supabase) }
+    val orderRepository = remember { OrderRepositoryImpl(SupabaseClient.supabase) }
+    val otpCodeRepository = remember { OtpRepositoryImpl(SupabaseClient.supabase) }
+
+    // FACTORIES (private vals)
+    val workerPendingOrderFactory = remember {
+        viewModelFactory {
+            initializer {
+                WorkerPendingOrderViewModel(
+                    userPreferencesRepository = userPreferencesRepository,
+                    storeRepository = storeRepository,
+                    canteenRepository = canteenRepository,
+                    orderRepository = orderRepository
+                )
+            }
+        }
+    }
 
     // Navigation helpers
     fun navigateAfterLogin(role: UserRole, userId: Int? = null) {
@@ -519,8 +537,8 @@ fun AppNavHost(
                         launchSingleTop = true
                     }
                 },
-                onLoginSuccess = { UserRole ->
-                    navigateAfterLogin(UserRole, loginViewModel.uiState.value.loggedInUserId)
+                onLoginSuccess = { role ->
+                    navigateAfterLogin(role, loginViewModel.uiState.value.loggedInUserId)
                 }
             )
         }
@@ -532,7 +550,11 @@ fun AppNavHost(
             popEnterTransition = { EnterTransition.None },
             popExitTransition = { ExitTransition.None }
         ) {
-            val emailLoginViewModel: EmailLoginViewModel = viewModel()
+            val emailLoginViewModel: EmailLoginViewModel = viewModel {
+                EmailLoginViewModel(
+                    otpRepositoryImpl = otpCodeRepository
+                )
+            }
 
             EmailLoginRoute(
                 viewModel = emailLoginViewModel,
@@ -585,7 +607,8 @@ fun AppNavHost(
                 val otpViewModel: OTPLoginViewModel = viewModel {
                     OTPLoginViewModel(
                         email = email,
-                        enableDebugTesting = isDebuggable
+                        customerRepositoryImpl = customerRepository,
+                        otpRepositoryImpl = otpCodeRepository
                     )
                 }
 
@@ -621,7 +644,8 @@ fun AppNavHost(
         composable(AppRoutes.REGISTER) {
             val registerViewModel: RegisterViewModel = viewModel {
                 RegisterViewModel(
-                    customerRepositoryImpl = customerRepository
+                    customerRepositoryImpl = customerRepository,
+                    otpRepositoryImpl = otpCodeRepository
                 )
             }
 
@@ -644,7 +668,11 @@ fun AppNavHost(
         /////////////////////////////////////////////////////////
 
         composable(AppRoutes.CUSTOMER) {
-            val canteenViewModel: CanteenViewModel = viewModel()
+            val canteenViewModel: CanteenViewModel = viewModel(
+                factory = viewModelFactory{
+                    initializer { CanteenViewModel(canteenRepository) }
+                }
+            )
 
             CanteenRoute(
                 viewModel = canteenViewModel,
@@ -681,7 +709,11 @@ fun AppNavHost(
             ).getInt("canteenId")
 
             val storeViewModel: StoreViewModel = viewModel {
-                StoreViewModel(canteenId = canteenId)
+                StoreViewModel(
+                    canteenId = canteenId,
+                    canteenRepository = canteenRepository,
+                    storeRepository = storeRepository
+                )
             }
 
             StoreRoute(
@@ -1270,8 +1302,9 @@ fun AppNavHost(
                 ExitTransition.None
             }
         ) {
-            val workerPendingOrderViewModel:
-                    WorkerPendingOrderViewModel = viewModel()
+            val workerPendingOrderViewModel: WorkerPendingOrderViewModel = viewModel(
+                factory = workerPendingOrderFactory
+            )
 
             WorkerPendingOrderRoute(
                 viewModel = workerPendingOrderViewModel,
@@ -1314,9 +1347,9 @@ fun AppNavHost(
                 )
             }
 
-            val workerPendingOrderViewModel:
-                    WorkerPendingOrderViewModel = viewModel(
-                viewModelStoreOwner = workerEntry
+            val workerPendingOrderViewModel: WorkerPendingOrderViewModel = viewModel(
+                viewModelStoreOwner = workerEntry,
+                factory = workerPendingOrderFactory
             )
 
             val workerOrderViewModel: WorkerOrderViewModel = viewModel {
@@ -1378,9 +1411,9 @@ fun AppNavHost(
                 )
             }
 
-            val workerPendingOrderViewModel:
-                    WorkerPendingOrderViewModel = viewModel(
-                viewModelStoreOwner = workerEntry
+            val workerPendingOrderViewModel: WorkerPendingOrderViewModel = viewModel(
+                viewModelStoreOwner = workerEntry,
+                factory = workerPendingOrderFactory
             )
 
             val workerPickupOrderViewModel:
@@ -1440,9 +1473,9 @@ fun AppNavHost(
                 )
             }
 
-            val workerPendingOrderViewModel:
-                    WorkerPendingOrderViewModel = viewModel(
-                viewModelStoreOwner = workerEntry
+            val workerPendingOrderViewModel: WorkerPendingOrderViewModel = viewModel(
+                viewModelStoreOwner = workerEntry,
+                factory = workerPendingOrderFactory
             )
 
             val workerCompletedOrderViewModel:
@@ -1480,9 +1513,9 @@ fun AppNavHost(
                 )
             }
 
-            val workerPendingOrderViewModel:
-                    WorkerPendingOrderViewModel = viewModel(
-                viewModelStoreOwner = workerEntry
+            val workerPendingOrderViewModel: WorkerPendingOrderViewModel = viewModel(
+                viewModelStoreOwner = workerEntry,
+                factory = workerPendingOrderFactory
             )
 
             val workerItemViewModel: WorkerItemViewModel = viewModel(

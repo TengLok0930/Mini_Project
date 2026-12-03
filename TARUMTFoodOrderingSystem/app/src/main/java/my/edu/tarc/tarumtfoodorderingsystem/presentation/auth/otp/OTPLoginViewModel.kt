@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.customer.CustomerRepositoryImpl
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.otpCode.OtpPurpose
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.otpCode.OtpRepositoryImpl
 
 data class OTPLoginUiState(
     val email: String = "",
@@ -17,7 +20,12 @@ data class OTPLoginUiState(
     val resendSeconds: Int = 30,
     val errorMessage: String? = null,
     val infoMessage: String? = null,
-    val isVerificationSuccessful: Boolean = false
+    val isVerificationSuccessful: Boolean = false,
+    val isVerifying: Boolean = false,
+    val isSendingCode: Boolean = false,
+    val loggedInUserId: Long? = null,
+    val loggedInRole: String? = null
+
 ) {
     val isExpired: Boolean
         get() = remainingSeconds <= 0
@@ -28,7 +36,8 @@ data class OTPLoginUiState(
 
 class OTPLoginViewModel(
     email: String,
-    private val enableDebugTesting: Boolean = false
+    private val customerRepositoryImpl: CustomerRepositoryImpl,
+    private val otpRepositoryImpl: OtpRepositoryImpl
 ) : ViewModel() {
 
     private var expiresAt =
@@ -74,7 +83,6 @@ class OTPLoginViewModel(
                 resendCode()
             }
 
-            // These are handled by OTPLoginRoute.
             OTPLoginAction.ChangeEmailClicked,
             OTPLoginAction.BackClicked -> Unit
         }
@@ -106,98 +114,94 @@ class OTPLoginViewModel(
         updateTimers()
 
         val state = _uiState.value
+        if (state.isVerifying) return
 
         if (state.email.isBlank()) {
             _uiState.update {
-                it.copy(
-                    errorMessage = "Email is missing. Go back and enter it again."
-                )
+                it.copy(errorMessage = "Email is missing. Go back and enter it again.")
             }
             return
         }
 
         if (state.isExpired) {
             _uiState.update {
-                it.copy(
-                    errorMessage = "This code has expired. Request a new code."
-                )
+                it.copy(errorMessage = "This code has expired. Request a new code.")
             }
             return
         }
 
         if (state.code.length != CODE_LENGTH) {
-            _uiState.update {
-                it.copy(
-                    errorMessage = "Please enter all 6 digits."
-                )
-            }
+            _uiState.update { it.copy(errorMessage = "Please enter all 6 digits.") }
             return
         }
 
-        if (!enableDebugTesting) {
-            _uiState.update {
-                it.copy(
-                    errorMessage =
-                        "OTP verification is not connected to the backend yet."
-                )
-            }
-            return
-        }
+        _uiState.update { it.copy(isVerifying = true, errorMessage = null) }
 
-        // Frontend testing only. This is not real authentication.
-        if (state.code != DEBUG_CODE) {
-            _uiState.update {
-                it.copy(
-                    errorMessage =
-                        "Incorrect test code. Use 123456 in debug testing."
-                )
-            }
-            return
-        }
+        viewModelScope.launch {
+            try {
+                val result = customerRepositoryImpl.loginWithOtp(state.email, state.code)
 
-        _uiState.update {
-            it.copy(
-                code = "",
-                errorMessage = null,
-                infoMessage = null,
-                isVerificationSuccessful = true
-            )
+                _uiState.update {
+                    if (result != null) {
+                        it.copy(
+                            isVerifying = false,
+                            code = "",
+                            loggedInUserId = result.userId,
+                            loggedInRole = result.role,
+                            isVerificationSuccessful = true
+                        )
+                    } else {
+                        it.copy(
+                            isVerifying = false,
+                            errorMessage = "Incorrect or expired code."
+                        )
+                    }
+
+
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isVerifying = false,
+                        errorMessage = "Sign in failed. Check your connection and try again." +
+                                "Error message : $e"
+                    )
+                }
+            }
         }
     }
 
     private fun resendCode() {
         updateTimers()
 
-        if (!_uiState.value.canResend) {
-            return
-        }
+        val state = _uiState.value
+        if (!state.canResend) return
 
-        if (!enableDebugTesting) {
-            _uiState.update {
-                it.copy(
-                    errorMessage =
-                        "Sending an OTP is not connected to the backend yet."
-                )
+        _uiState.update { it.copy(isSendingCode = true, errorMessage = null) }
+
+        viewModelScope.launch {
+            try {
+                otpRepositoryImpl.sendOtp(state.email, OtpPurpose.LOGIN)
+
+                val now = SystemClock.elapsedRealtime()
+                expiresAt = now + CODE_VALIDITY_MILLIS
+                resendAvailableAt = now + RESEND_COOLDOWN_MILLIS
+
+                _uiState.update {
+                    it.copy(
+                        code = "",
+                        infoMessage = "A new code was sent. Check your inbox or spam folder."
+                    )
+                }
+                updateTimers()
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(errorMessage = "Could not send a new code. Please try again.")
+                }
+            } finally {
+                _uiState.update { it.copy(isSendingCode = false) }
             }
-            return
         }
-
-        // Simulate a fresh code window for frontend testing.
-        // No email is actually sent.
-        val now = SystemClock.elapsedRealtime()
-
-        expiresAt = now + CODE_VALIDITY_MILLIS
-        resendAvailableAt = now + RESEND_COOLDOWN_MILLIS
-
-        _uiState.update {
-            it.copy(
-                code = "",
-                errorMessage = null,
-                infoMessage = "Test code reset. Use 123456. No email was sent."
-            )
-        }
-
-        updateTimers()
     }
 
     private fun updateTimers() {
@@ -240,9 +244,7 @@ class OTPLoginViewModel(
 
     private companion object {
         const val CODE_LENGTH = 6
-        const val DEBUG_CODE = "123456"
-
-        const val CODE_VALIDITY_MILLIS = 3 * 60 * 1000L
-        const val RESEND_COOLDOWN_MILLIS = 30 * 1000L
+        const val CODE_VALIDITY_MILLIS = 5 * 60 * 1000L
+        const val RESEND_COOLDOWN_MILLIS = 60 * 1000L
     }
 }

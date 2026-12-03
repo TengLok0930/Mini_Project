@@ -21,5 +21,11 @@ data class NewCustomer (
 )
 @Serializable
 data class LoginResult(
-    @SerialName("user_id") val userId: String
+    @SerialName("userid") val userId: String
+)
+@Serializable
+data class OtpLoginResult(
+    @SerialName("userid")
+    val userId: Long,
+    val role: String
 )

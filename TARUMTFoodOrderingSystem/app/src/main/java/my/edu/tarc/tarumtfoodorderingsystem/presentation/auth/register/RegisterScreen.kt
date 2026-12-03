@@ -28,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -204,6 +205,66 @@ fun RegisterScreen(
 
                     Spacer(Modifier.height(20.dp))
 
+                    RegisterFieldLabel(text = "Verification Code")
+
+                    Spacer(Modifier.height(8.dp))
+
+                    TextField(
+                        value = uiState.otpCode,
+                        onValueChange = {
+                            onAction(RegisterAction.OtpCodeChanged(it))
+                        },
+                        enabled = interactionsEnabled &&
+                                uiState.isOtpSent &&
+                                !uiState.isOtpExpired,
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        placeholder = {
+                            Text("Enter the 6-digit code")
+                        },
+                        trailingIcon = {
+                            TextButton(
+                                onClick = {
+                                    focusManager.clearFocus()
+                                    onAction(RegisterAction.SendCodeClicked)
+                                },
+                                enabled = interactionsEnabled && uiState.canSendOtp
+                            ) {
+                                Text(
+                                    text = when {
+                                        !uiState.isOtpSent -> "Send code"
+                                        uiState.canSendOtp -> "Resend code"
+                                        else -> "Resend in ${uiState.otpResendSeconds}s"
+                                    },
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        },
+                        isError = uiState.otpError != null || uiState.isOtpExpired,
+                        supportingText = run {
+                            val message = when {
+                                uiState.otpError != null -> uiState.otpError
+                                uiState.isOtpExpired ->
+                                    "This code has expired. Request a new code."
+                                uiState.isOtpSent ->
+                                    "Code valid for " +
+                                            formatRegisterOtpTime(
+                                                uiState.otpRemainingSeconds
+                                            ) + "."
+                                else -> uiState.otpInfo
+                            }
+                            message?.let { text -> { Text(text) } }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = registerTextFieldColors(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.NumberPassword,
+                            imeAction = ImeAction.Next
+                        )
+                    )
+
+                    Spacer(Modifier.height(20.dp))
+
                     RegisterFieldLabel(text = "Password")
 
                     Spacer(Modifier.height(8.dp))
@@ -316,11 +377,9 @@ fun RegisterScreen(
                         )
                     }
 
-                    Spacer(
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                    )
+                    Spacer(Modifier.height(32.dp))
+
+                    Spacer(Modifier.weight(1f))
 
                     Button(
                         onClick = submitRegistration,
@@ -401,3 +460,10 @@ private fun registerTextFieldColors() = TextFieldDefaults.colors(
     disabledIndicatorColor = Color.Transparent,
     errorIndicatorColor = Color.Transparent
 )
+
+// Helper
+private fun formatRegisterOtpTime(seconds: Int): String {
+    val minutes = seconds / 60
+    val remaining = seconds % 60
+    return "$minutes:${remaining.toString().padStart(2, '0')}"
+}

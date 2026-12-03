@@ -8,9 +8,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.customer.CustomerRepositoryImpl
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.worker.WorkerRepositoryImpl
-import kotlin.coroutines.cancellation.CancellationException
 
-// Temporary frontend role login
 enum class UserRole {
     CUSTOMER,
     WORKER,
@@ -192,33 +190,6 @@ class LoginViewModel(
                     )
                 }
             }
-            /*try {
-                val role = authenticator.login(
-                    userId = validUserId,
-                    password = currentState.password
-                )
-
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        password = "",
-                        isPasswordVisible = false,
-                        loggedInRole = role,
-                        loggedInUserId = validUserId,
-                        isLoginSuccessful = true
-                    )
-                }
-            } catch (exception: CancellationException) {
-                throw exception
-            } catch (exception: Exception) {
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        loggedInRole = null,
-                        loginError = "Incorrect User ID or password. Please try again."
-                    )
-                }
-            }*/
         }
     }
 
@@ -235,23 +206,3 @@ class LoginViewModel(
         val USER_ID_REGEX = Regex("""[1-9][0-9]{3,5}|2[2-7][0-9]{5}""")
     }
 }
-
-// Front-end Validation (Should remove later)
-/*
-object AuthValidation {
-
-    const val ADMIN_USER_ID = 99999
-
-    // 4 digits  -> Customer (or Admin if 99999)
-    // 6 digits  -> Worker
-    // 7 digits  -> Customer, first 2 digits from 22 to 27
-    // IDs cannot start with 0, so they convert to Int without losing digits.
-
-    fun roleForUserId(userId: Int): TestLoginRole? = when (userId) {
-        ADMIN_USER_ID -> TestLoginRole.ADMIN
-        in 1000..9999 -> TestLoginRole.CUSTOMER
-        in 100000..999999 -> TestLoginRole.WORKER
-        in 2200000..2799999 -> TestLoginRole.CUSTOMER
-        else -> null
-    }
-}*/
