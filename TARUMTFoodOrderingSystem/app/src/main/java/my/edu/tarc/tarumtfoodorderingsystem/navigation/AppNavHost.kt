@@ -56,6 +56,7 @@ import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.store.StoreRepository
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.store.StoreRepositoryImpl
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.order.OrderRepositoryImpl
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.otpCode.OtpRepositoryImpl
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.voucher.VoucherRepositoryImpl
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.worker.WorkerRepositoryImpl
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.adminPanel.AdminPanelRoute
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.adminPanel.AdminPanelViewModel
@@ -301,6 +302,7 @@ fun AppNavHost(
     val reportRepository = remember { ReportRepositoryImpl(SupabaseClient.supabase) }
     val orderRepository = remember { OrderRepositoryImpl(SupabaseClient.supabase) }
     val otpCodeRepository = remember { OtpRepositoryImpl(SupabaseClient.supabase) }
+    val voucherRepository = remember { VoucherRepositoryImpl(SupabaseClient.supabase) }
 
     // FACTORIES (private vals)
     val workerPendingOrderFactory = remember {
@@ -977,69 +979,28 @@ fun AppNavHost(
         }
 
         // Payment
-        composable(
-            route = AppRoutes.CUSTOMER_PAYMENT
-        ) { backStackEntry ->
+        composable(route = AppRoutes.CUSTOMER_PAYMENT) { backStackEntry ->
             val menuEntry = remember(backStackEntry) {
-                navController.getBackStackEntry(
-                    AppRoutes.CUSTOMER_MENU
-                )
+                navController.getBackStackEntry(AppRoutes.CUSTOMER_MENU)
             }
-
-            val customerEntry = remember(backStackEntry) {
-                navController.getBackStackEntry(
-                    AppRoutes.CUSTOMER
-                )
-            }
-
-            val cartViewModel = customerCartViewModel(
-                menuEntry = menuEntry
-            )
-
-            val ordersViewModel: OrdersViewModel = viewModel(
-                viewModelStoreOwner = customerEntry
-            )
+            val cartViewModel = customerCartViewModel(menuEntry = menuEntry)
 
             val paymentViewModel: PaymentViewModel = viewModel {
                 PaymentViewModel(
-                    cartState = cartViewModel.uiState
+                    cartState = cartViewModel.uiState,
+                    userPreferencesRepository = userPreferencesRepository,
+                    voucherRepository = voucherRepository,
+                    orderRepository = orderRepository
                 )
             }
 
             PaymentRoute(
                 viewModel = paymentViewModel,
-                onNavigateBack = {
-                    navController.popBackStack()
-                },
-                onRequestPayment = { request ->
-                    val cartState = cartViewModel.uiState.value
-
-                    val order = ordersViewModel.completeDemoPayment(
-                        request = request,
-                        storeName = cartState.storeName,
-                        canteenName = cartState.canteenName
-                    )
-
-                    if (order == null) {
-                        paymentViewModel.allowPaymentRetry()
-
-                        Toast.makeText(
-                            context,
-                            "All pickup numbers are currently in use. Please try again later.",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    } else {
-                        navController.navigate(
-                            AppRoutes.customerPaymentSuccess(
-                                orderId = order.id
-                            )
-                        ) {
-                            popUpTo(AppRoutes.CUSTOMER) {
-                                inclusive = false
-                            }
-
-                            launchSingleTop = true
-                        }
+                onNavigateBack = { navController.popBackStack() },
+                onPaymentCompleted = { orderId ->
+                    navController.navigate(AppRoutes.customerPaymentSuccess(orderId)) {
+                        popUpTo(AppRoutes.CUSTOMER) { inclusive = false }
+                        launchSingleTop = true
                     }
                 }
             )
@@ -1057,53 +1018,22 @@ fun AppNavHost(
                 backStackEntry.arguments
             ).getInt("orderId")
 
-            val customerEntry = remember(backStackEntry) {
-                navController.getBackStackEntry(
-                    AppRoutes.CUSTOMER
+            val paymentSuccessViewModel: PaymentSuccessViewModel = viewModel(
+                key = "payment_success_$orderId"
+            ) {
+                PaymentSuccessViewModel(
+                    orderId = orderId,
+                    userPreferencesRepository = userPreferencesRepository,
+                    orderRepository = orderRepository
                 )
             }
 
-            val ordersViewModel: OrdersViewModel = viewModel(
-                viewModelStoreOwner = customerEntry
+            PaymentSuccessRoute(
+                viewModel = paymentSuccessViewModel,
+                onNavigateToOrders = {
+                    navigateToCustomerOrders()
+                }
             )
-
-            val ordersState by ordersViewModel.uiState.collectAsStateWithLifecycle()
-
-            val order = ordersState.orders.firstOrNull {
-                it.id == orderId
-            }
-
-            if (order == null) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    AppNoticeDialog(
-                        title = "Receipt unavailable",
-                        message = "This receipt could not be found. " +
-                                "Demo orders are stored in memory only and " +
-                                "may no longer be available after the app restarts. " +
-                                "You can return to Orders to check the current list.",
-                        confirmText = "View orders",
-                        onClose = {
-                            navigateToCustomerOrders()
-                        }
-                    )
-                }
-            } else {
-                val paymentSuccessViewModel: PaymentSuccessViewModel = viewModel {
-                    PaymentSuccessViewModel(
-                        order = order
-                    )
-                }
-
-                PaymentSuccessRoute(
-                    viewModel = paymentSuccessViewModel,
-                    onNavigateToOrders = {
-                        navigateToCustomerOrders()
-                    }
-                )
-            }
         }
 
         // Order side
@@ -1130,9 +1060,12 @@ fun AppNavHost(
                 )
             }
 
-            val ordersViewModel: OrdersViewModel = viewModel(
-                viewModelStoreOwner = customerEntry
-            )
+            val ordersViewModel: OrdersViewModel = viewModel {
+                OrdersViewModel(
+                    orderRepositoryImpl = orderRepository,
+                    userPreferencesRepository = userPreferencesRepository
+                )
+            }
 
             OrdersRoute(
                 viewModel = ordersViewModel,
@@ -1173,7 +1106,12 @@ fun AppNavHost(
                 }
             }
         ) {
-            val purchaseHistoryViewModel: PurchaseHistoryViewModel = viewModel()
+            val purchaseHistoryViewModel: PurchaseHistoryViewModel = viewModel {
+                PurchaseHistoryViewModel(
+                    orderRepositoryImpl = orderRepository,
+                    userPreferencesRepository = userPreferencesRepository
+                )
+            }
 
             PurchaseHistoryRoute(
                 viewModel = purchaseHistoryViewModel,
@@ -1204,7 +1142,12 @@ fun AppNavHost(
         composable(
             route = AppRoutes.CUSTOMER_PROFILE
         ) {
-            val customerProfileViewModel: CustomerProfileViewModel = viewModel()
+            val customerProfileViewModel: CustomerProfileViewModel = viewModel {
+                CustomerProfileViewModel(
+                    userPreferencesRepository = userPreferencesRepository,
+                    customerRepository = customerRepository
+                )
+            }
 
             CustomerProfileRoute(
                 viewModel = customerProfileViewModel,
@@ -1230,7 +1173,6 @@ fun AppNavHost(
                     logoutUser()
                 },
                 onDeleteAccountRequested =  {
-                    // TODO: Once backend exists, delete account first then logout
                     logoutUser()
                 }
             )
@@ -1239,7 +1181,12 @@ fun AppNavHost(
         composable(
             route = AppRoutes.CUSTOMER_VOUCHERS
         ) {
-            val voucherViewModel: VoucherViewModel = viewModel()
+            val voucherViewModel: VoucherViewModel = viewModel {
+                VoucherViewModel(
+                    userPreferencesRepository = userPreferencesRepository,
+                    voucherRepository = voucherRepository
+                )
+            }
 
             VoucherRoute(
                 viewModel = voucherViewModel,
