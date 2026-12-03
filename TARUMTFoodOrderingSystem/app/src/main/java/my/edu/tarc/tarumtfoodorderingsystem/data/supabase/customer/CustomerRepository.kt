@@ -13,7 +13,8 @@ interface CustomerRepository {
     suspend fun updateName(id: Int, name: String)
     suspend fun delete(id: Int)
     suspend fun login(userId: String, password: String): LoginResult?
-    suspend fun register(userId: String, name: String, email: String, password: String): Boolean
+    suspend fun register(userId: Long, name: String, email: String, password: String, otpCode: String): String
+    suspend fun loginWithOtp(email: String, code: String): OtpLoginResult?
 }
 
 class CustomerRepositoryImpl (
@@ -59,11 +60,8 @@ class CustomerRepositoryImpl (
         ).decodeList<LoginResult>().firstOrNull()
 
     override suspend fun register(
-        userId: String,
-        name: String,
-        email: String,
-        password: String
-    ): Boolean =
+        userId: Long, name: String, email: String, password: String, otpCode: String
+    ): String =
         client.postgrest.rpc(
             "register_customer",
             buildJsonObject {
@@ -71,6 +69,16 @@ class CustomerRepositoryImpl (
                 put("p_name", name)
                 put("p_email", email)
                 put("p_password", password)
+                put("p_code", otpCode)
             }
-        ).decodeAs<Boolean>()
+        ).decodeAs<String>()
+
+    override suspend fun loginWithOtp(email: String, code: String): OtpLoginResult? =
+        client.postgrest.rpc(
+            "login_with_otp",
+            buildJsonObject {
+                put("p_email", email.trim().lowercase())
+                put("p_code", code.trim())
+            }
+        ).decodeList<OtpLoginResult>().firstOrNull()
 }

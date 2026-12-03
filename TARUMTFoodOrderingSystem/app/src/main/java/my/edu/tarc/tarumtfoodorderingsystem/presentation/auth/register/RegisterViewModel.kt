@@ -12,6 +12,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.customer.CustomerRepositoryImpl
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.otpCode.OtpPurpose
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.otpCode.OtpRepositoryImpl
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.otpCode.otpCode
 
 data class RegisterUiState(
     val userId: String = "",
@@ -34,7 +37,8 @@ data class RegisterUiState(
     val otpInfo: String? = null,
     val isOtpSent: Boolean = false,
     val otpRemainingSeconds: Int = 0,
-    val otpResendSeconds: Int = 0
+    val otpResendSeconds: Int = 0,
+    val isSendingOtp: Boolean = false
 ) {
     val isOtpExpired: Boolean
         get() = isOtpSent && otpRemainingSeconds <= 0
@@ -43,17 +47,11 @@ data class RegisterUiState(
         get() = isValidTarcEmail(email.trim())
 
     val canSendOtp: Boolean
-        get() = otpResendSeconds <= 0 && isEmailValid
+        get() = otpResendSeconds <= 0 && isEmailValid && !isSendingOtp
 }
 
-private val TARC_EMAIL_REGEX = Regex(
-    pattern = """[^@\s]+@(?:student\.)?tarc\.edu\.my""",
-    option = RegexOption.IGNORE_CASE
-)
-
 private fun isValidTarcEmail(email: String): Boolean =
-    Patterns.EMAIL_ADDRESS.matcher(email).matches() &&
-            TARC_EMAIL_REGEX.matches(email)
+    Patterns.EMAIL_ADDRESS.matcher(email).matches()
 
 private fun emailErrorFor(email: String): String? = when {
     email.isBlank() ->
@@ -62,14 +60,12 @@ private fun emailErrorFor(email: String): String? = when {
     !Patterns.EMAIL_ADDRESS.matcher(email).matches() ->
         "Please enter a valid email address."
 
-    !TARC_EMAIL_REGEX.matches(email) ->
-        "Use your student.tarc.edu.my or tarc.edu.my email address."
-
     else -> null
 }
 
 class RegisterViewModel(
-    private val customerRepositoryImpl: CustomerRepositoryImpl
+    private val customerRepositoryImpl: CustomerRepositoryImpl,
+    private val otpRepositoryImpl: OtpRepositoryImpl
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(RegisterUiState())
@@ -178,6 +174,7 @@ class RegisterViewModel(
         val email = currentState.email.trim()
         val password = currentState.password.trim()
         val confirmPassword = currentState.confirmPassword.trim()
+        val otpCode = currentState.otpCode.trim()
 
         val userIdError = when {
             userIdText.isBlank() ->
@@ -259,8 +256,6 @@ class RegisterViewModel(
             !otpState.isOtpSent -> "Tap Send code to receive a verification code."
             otpState.isOtpExpired -> "This code has expired. Request a new code."
             otpState.otpCode.length != OTP_LENGTH -> "Enter the 6-digit code."
-            otpState.otpCode != DUMMY_OTP_CODE ->
-                "Incorrect code. Use $DUMMY_OTP_CODE (test mode)."
             else -> null
         }
 
@@ -281,20 +276,36 @@ class RegisterViewModel(
             }
 
             try {
-                val success = customerRepositoryImpl.register(
-                    userId = userIdText,
+                val result = customerRepositoryImpl.register(
+                    userId = userIdText.toLong(),
                     name = userName.trim(),
                     email = email.trim(),
-                    password = password.trim()
+                    password = password.trim(),
+                    otpCode = otpCode.trim()
                 )
 
                 _uiState.update {
-                    if (success) {
-                        it.copy(
-                            isLoading = false, isRegistrationSuccessful = true
+                    when (result) {
+                        "ok" -> it.copy(
+                            isLoading = false,
+                            isRegistrationSuccessful = true
                         )
-                    } else {
-                        it.copy(isLoading = false, registerError = "User already existed!!")
+                        "invalid_code" -> it.copy(
+                            isLoading = false,
+                            otpError = "Incorrect or expired code."
+                        )
+                        "user_exists" -> it.copy(
+                            isLoading = false,
+                            registerError = "User already existed!!"
+                        )
+                        "email_exists" -> it.copy(
+                            isLoading = false,
+                            emailError = "This email is already registered."
+                        )
+                        else -> it.copy(
+                            isLoading = false,
+                            registerError = "Registration failed!!"
+                        )
                     }
                 }
             } catch (e: Exception) {
@@ -307,14 +318,71 @@ class RegisterViewModel(
 
     private fun sendCode() {
         updateOtpTimers()
-        if (_uiState.value.otpResendSeconds > 0) return
+        val state = _uiState.value
+        if (state.otpResendSeconds > 0 || state.isSendingOtp) return
 
-        val email = _uiState.value.email.trim()
+        val email = state.email.trim()
         val emailError = emailErrorFor(email)
 
         if (emailError != null) {
             _uiState.update { it.copy(emailError = emailError) }
             return
+        }
+
+        _uiState.update {
+            it.copy(emailError = null, registerError = null, isSendingOtp = true)
+        }
+
+        viewModelScope.launch {
+            try {
+                otpRepositoryImpl.sendOtp(email, OtpPurpose.REGISTER)
+                startOtpTimers(email)
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        emailError = "Could not send the code. " +
+                                "This email may already be registered."
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(isSendingOtp = false) }
+            }
+        }
+    }
+    private fun updateOtpCode(value: String) {
+        val state = _uiState.value
+        if (!state.isOtpSent || state.isOtpExpired) return
+
+        if (value.length <= OTP_LENGTH && value.all { it in '0'..'9' }) {
+            _uiState.update {
+                it.copy(otpCode = value, otpError = null, registerError = null)
+            }
+        }
+    }
+
+    private fun startOtpTimers(email: String) {
+        otpEmail = email
+        val now = SystemClock.elapsedRealtime()
+        otpExpiresAt = now + OTP_VALIDITY_MILLIS
+        otpResendAt = now + OTP_RESEND_MILLIS
+
+        _uiState.update {
+            it.copy(
+                isOtpSent = true,
+                otpCode = "",
+                otpError = null,
+                otpInfo = "Code sent to $email. Check your inbox or spam folder."
+            )
+        }
+
+        updateOtpTimers()
+
+        otpTimerJob?.cancel()
+        otpTimerJob = viewModelScope.launch {
+            while (isActive) {
+                delay(500)
+                if (updateOtpTimers()) break
+            }
         }
 
         _uiState.update { it.copy(emailError = null, registerError = null) }
@@ -357,6 +425,44 @@ class RegisterViewModel(
                 if (updateOtpTimers()) break
             }
         }
+    }
+
+    // Returns true when both timers have finished.
+    private fun updateOtpTimers(): Boolean {
+        if (!_uiState.value.isOtpSent) return true
+
+        val now = SystemClock.elapsedRealtime()
+        val remaining = otpSecondsUntil(otpExpiresAt, now)
+        val resend = otpSecondsUntil(otpResendAt, now)
+
+        _uiState.update {
+            it.copy(
+                otpRemainingSeconds = remaining,
+                otpResendSeconds = resend,
+                otpCode = if (remaining == 0) "" else it.otpCode
+            )
+        }
+        return remaining == 0 && resend == 0
+    }
+
+    private fun invalidateOtp(message: String?) {
+        otpTimerJob?.cancel()
+        otpEmail = null
+        _uiState.update {
+            it.copy(
+                otpCode = "",
+                otpError = null,
+                otpInfo = message,
+                isOtpSent = false,
+                otpRemainingSeconds = 0,
+                otpResendSeconds = 0
+            )
+        }
+    }
+
+    private fun otpSecondsUntil(deadline: Long, now: Long): Int {
+        val millis = (deadline - now).coerceAtLeast(0L)
+        return ((millis + 999L) / 1000L).toInt()
     }
 
     // Returns true when both timers have finished.

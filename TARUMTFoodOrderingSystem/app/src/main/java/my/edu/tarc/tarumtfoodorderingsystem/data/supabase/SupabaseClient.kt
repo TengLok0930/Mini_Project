@@ -1,6 +1,7 @@
 package my.edu.tarc.tarumtfoodorderingsystem.data.supabase
 
 import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.functions.Functions
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.storage.Storage
 import my.edu.tarc.tarumtfoodorderingsystem.BuildConfig
@@ -12,5 +13,6 @@ object SupabaseClient {
     ) {
         install(Postgrest)
         install(Storage)
+        install(Functions)
     }
 }

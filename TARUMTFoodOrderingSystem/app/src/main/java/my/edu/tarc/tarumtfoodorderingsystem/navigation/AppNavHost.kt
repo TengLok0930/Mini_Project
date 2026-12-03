@@ -55,6 +55,7 @@ import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.store.StoreImageStorag
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.store.StoreRepository
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.store.StoreRepositoryImpl
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.order.OrderRepositoryImpl
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.otpCode.OtpRepositoryImpl
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.worker.WorkerRepositoryImpl
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.adminPanel.AdminPanelRoute
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.adminPanel.AdminPanelViewModel
@@ -299,6 +300,7 @@ fun AppNavHost(
     val itemImageStorage = remember { ItemImageStorageImpl(SupabaseClient.supabase) }
     val reportRepository = remember { ReportRepositoryImpl(SupabaseClient.supabase) }
     val orderRepository = remember { OrderRepositoryImpl(SupabaseClient.supabase) }
+    val otpCodeRepository = remember { OtpRepositoryImpl(SupabaseClient.supabase) }
 
     // FACTORIES (private vals)
     val workerPendingOrderFactory = remember {
@@ -548,7 +550,11 @@ fun AppNavHost(
             popEnterTransition = { EnterTransition.None },
             popExitTransition = { ExitTransition.None }
         ) {
-            val emailLoginViewModel: EmailLoginViewModel = viewModel()
+            val emailLoginViewModel: EmailLoginViewModel = viewModel {
+                EmailLoginViewModel(
+                    otpRepositoryImpl = otpCodeRepository
+                )
+            }
 
             EmailLoginRoute(
                 viewModel = emailLoginViewModel,
@@ -601,7 +607,8 @@ fun AppNavHost(
                 val otpViewModel: OTPLoginViewModel = viewModel {
                     OTPLoginViewModel(
                         email = email,
-                        enableDebugTesting = isDebuggable
+                        customerRepositoryImpl = customerRepository,
+                        otpRepositoryImpl = otpCodeRepository
                     )
                 }
 
@@ -637,7 +644,8 @@ fun AppNavHost(
         composable(AppRoutes.REGISTER) {
             val registerViewModel: RegisterViewModel = viewModel {
                 RegisterViewModel(
-                    customerRepositoryImpl = customerRepository
+                    customerRepositoryImpl = customerRepository,
+                    otpRepositoryImpl = otpCodeRepository
                 )
             }
 
