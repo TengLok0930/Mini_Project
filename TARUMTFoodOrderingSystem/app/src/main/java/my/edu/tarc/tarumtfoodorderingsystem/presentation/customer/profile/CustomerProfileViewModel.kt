@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import my.edu.tarc.tarumtfoodorderingsystem.data.local.UserPreferencesRepository
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.customer.CustomerRepository
+import my.edu.tarc.tarumtfoodorderingsystem.presentation.auth.passwordStrengthError
 
 data class CustomerProfileUiState(
     val accountName: String = "",
@@ -30,8 +31,6 @@ data class CustomerProfileUiState(
     val isDeleting: Boolean = false,
     val deleteError: String? = null
 )
-
-private const val MIN_PASSWORD_LENGTH = 8
 
 class CustomerProfileViewModel(
     private val userPreferencesRepository: UserPreferencesRepository,
@@ -127,16 +126,15 @@ class CustomerProfileViewModel(
             state.currentPassword.isBlank() ->
                 "Enter your current password."
 
-            state.newPassword.length < MIN_PASSWORD_LENGTH ->
-                "New password must be at least $MIN_PASSWORD_LENGTH characters."
+            else -> passwordStrengthError(state.newPassword) ?: when {
+                state.newPassword == state.currentPassword ->
+                    "New password must be different from the current one."
 
-            state.newPassword == state.currentPassword ->
-                "New password must be different from the current one."
+                state.newPassword != state.confirmNewPassword ->
+                    "New passwords do not match."
 
-            state.newPassword != state.confirmNewPassword ->
-                "New passwords do not match."
-
-            else -> null
+                else -> null
+            }
         }
 
         if (error != null) {
@@ -152,8 +150,8 @@ class CustomerProfileViewModel(
 
                 val changed = userId > 0 && customerRepository.changePassword(
                     userId = userId,
-                    currentPassword = state.currentPassword.trim(),
-                    newPassword = state.newPassword.trim()
+                    currentPassword = state.currentPassword,
+                    newPassword = state.newPassword
                 )
 
                 if (!changed) {

@@ -6,20 +6,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.cart.CustomerCartItem
 import my.edu.tarc.tarumtfoodorderingsystem.ui.components.AppActionButton
 import my.edu.tarc.tarumtfoodorderingsystem.ui.components.AppTopBar
@@ -108,55 +107,10 @@ fun PaymentScreen(
                 }
 
                 item(key = "voucher") {
-                    Card(
-                        onClick = {
-                            onAction(
-                                PaymentAction.OpenVoucherClicked
-                            )
-                        },
-                        enabled = uiState.cart.items.isNotEmpty(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = colors.surfaceVariant,
-                            contentColor = colors.onSurface
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 58.dp)
-                                .padding(
-                                    horizontal = 16.dp,
-                                    vertical = 12.dp
-                                ),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = when {
-                                    uiState.appliedVoucher == null -> {
-                                        "Add a voucher"
-                                    }
-
-                                    uiState.voucherIssue != null -> {
-                                        "${uiState.appliedVoucher.code} — check voucher"
-                                    }
-
-                                    else -> {
-                                        "${uiState.appliedVoucher.code} applied"
-                                    }
-                                },
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.weight(1f)
-                            )
-
-                            Text(
-                                text = "›",
-                                fontSize = 26.sp,
-                                color = colors.secondary
-                            )
-                        }
-                    }
+                    PaymentVoucherDropdown(
+                        uiState = uiState,
+                        onAction = onAction
+                    )
                 }
 
                 val checkoutMessage =
@@ -205,13 +159,6 @@ fun PaymentScreen(
                 }
             }
         }
-    }
-
-    if (uiState.showVoucherDialog) {
-        PaymentVoucherDialog(
-            uiState = uiState,
-            onAction = onAction
-        )
     }
 }
 
@@ -459,96 +406,98 @@ private fun PaymentMethodRow(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PaymentVoucherDialog(
+private fun PaymentVoucherDropdown(
     uiState: PaymentUiState,
     onAction: (PaymentAction) -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = {
-            onAction(
-                PaymentAction.DismissVoucherClicked
-            )
-        },
-        title = {
-            Text("Add a voucher")
-        },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OutlinedTextField(
-                    value = uiState.voucherInput,
-                    onValueChange = {
-                        onAction(
-                            PaymentAction.VoucherCodeChanged(
-                                code = it
-                            )
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = {
-                        Text("Voucher code")
-                    },
-                    singleLine = true,
-                    isError = uiState.voucherInputError != null,
-                    supportingText = {
-                        Text(
-                            text = uiState.voucherInputError
-                                ?: "Enter a code from My vouchers."
-                        )
-                    },
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Characters,
-                        imeAction = ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            onAction(
-                                PaymentAction.ApplyVoucherClicked
-                            )
-                        }
-                    )
+    var expanded by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val applied = uiState.appliedVoucher
+    val vouchers = uiState.availableVouchers
+    val canOpen = vouchers.isNotEmpty() && uiState.cart.items.isNotEmpty()
+
+    val fieldText = when {
+        applied != null -> applied.code
+        uiState.isLoadingVouchers && vouchers.isEmpty() -> "Loading vouchers…"
+        vouchers.isEmpty() -> "No vouchers available"
+        else -> "Select a voucher"
+    }
+
+    ExposedDropdownMenuBox(
+        expanded = expanded && canOpen,
+        onExpandedChange = { if (canOpen) expanded = it }
+    ) {
+        OutlinedTextField(
+            value = fieldText,
+            onValueChange = {},
+            readOnly = true,
+            enabled = canOpen || applied != null,
+            label = { Text("Voucher") },
+            trailingIcon = {
+                ExposedDropdownMenuDefaults.TrailingIcon(
+                    expanded = expanded && canOpen
+                )
+            },
+            isError = uiState.voucherIssue != null ||
+                    uiState.voucherLoadError != null,
+            supportingText = uiState.voucherLoadError?.let { error ->
+                { Text(error) }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+        )
+
+        ExposedDropdownMenu(
+            expanded = expanded && canOpen,
+            onDismissRequest = { expanded = false }
+        ) {
+            if (applied != null) {
+                DropdownMenuItem(
+                    text = { Text("No voucher") },
+                    onClick = {
+                        onAction(PaymentAction.VoucherSelected(null))
+                        expanded = false
+                    }
+                )
+            }
+
+            vouchers.forEach { voucher ->
+                val reason = validateVoucher(
+                    voucher = voucher,
+                    subtotalInSen = uiState.cart.subtotalInSen
                 )
 
-                if (uiState.appliedVoucher != null) {
-                    TextButton(
-                        onClick = {
-                            onAction(
-                                PaymentAction.RemoveVoucherClicked
+                DropdownMenuItem(
+                    enabled = reason == null,
+                    text = {
+                        Column {
+                            Text(
+                                text = voucher.code,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = reason
+                                    ?: voucher.type?.displayName
+                                    ?: voucher.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (reason == null) {
+                                    colors.onSurfaceVariant
+                                } else {
+                                    colors.error
+                                }
                             )
                         }
-                    ) {
-                        Text(
-                            text = "Remove current voucher",
-                            color = MaterialTheme.colorScheme.error
-                        )
+                    },
+                    onClick = {
+                        onAction(PaymentAction.VoucherSelected(voucher))
+                        expanded = false
                     }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = uiState.voucherInput.isNotBlank(),
-                onClick = {
-                    onAction(
-                        PaymentAction.ApplyVoucherClicked
-                    )
-                }
-            ) {
-                Text("Apply")
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = {
-                    onAction(
-                        PaymentAction.DismissVoucherClicked
-                    )
-                }
-            ) {
-                Text("Cancel")
+                )
             }
         }
-    )
+    }
 }

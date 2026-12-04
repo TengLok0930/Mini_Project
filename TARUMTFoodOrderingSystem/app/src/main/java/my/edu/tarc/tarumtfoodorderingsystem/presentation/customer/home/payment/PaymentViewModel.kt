@@ -31,27 +31,16 @@ enum class PaymentMethod(
     FPX("Online banking (FPX)")
 }
 
-data class PaymentRequest(
-    val storeId: Int,
-    val items: List<CustomerCartItem>,
-    val paymentMethod: PaymentMethod,
-    val subtotalInSen: Long,
-    val voucherCode: String?,
-    val discountInSen: Long,
-    val totalInSen: Long
-)
-
 data class PaymentUiState(
     val cart: CartUiState,
     val selectedMethod: PaymentMethod = PaymentMethod.TOUCH_N_GO_EWALLET,
     val appliedVoucher: Voucher? = null,
+    val availableVouchers: List<Voucher> = emptyList(),
+    val isLoadingVouchers: Boolean = false,
+    val voucherLoadError: String? = null,
     val discountInSen: Long = 0L,
-    val showVoucherDialog: Boolean = false,
-    val voucherInput: String = "",
-    val voucherInputError: String? = null,
     val voucherIssue: String? = null,
     val checkoutError: String? = null,
-    val isCheckingVoucher: Boolean = false,
     val isPlacingOrder: Boolean = false
 ) {
     val totalToPayInSen: Long
@@ -67,11 +56,10 @@ data class PaymentUiState(
 private data class PaymentFormState(
     val selectedMethod: PaymentMethod = PaymentMethod.TOUCH_N_GO_EWALLET,
     val appliedVoucher: Voucher? = null,
-    val showVoucherDialog: Boolean = false,
-    val voucherInput: String = "",
-    val voucherInputError: String? = null,
+    val availableVouchers: List<Voucher> = emptyList(),
+    val isLoadingVouchers: Boolean = false,
+    val voucherLoadError: String? = null,
     val checkoutError: String? = null,
-    val isCheckingVoucher: Boolean = false,
     val isPlacingOrder: Boolean = false,
     val lastValidationAtMillis: Long = System.currentTimeMillis()
 )
@@ -109,6 +97,44 @@ class PaymentViewModel(
         formState.update {
             it.copy(lastValidationAtMillis = System.currentTimeMillis())
         }
+        loadVouchers()
+    }
+
+    private fun loadVouchers() {
+        viewModelScope.launch {
+            formState.update {
+                it.copy(isLoadingVouchers = true, voucherLoadError = null)
+            }
+
+            try {
+                val userId = userPreferencesRepository.userId.first() ?: 0
+                val vouchers = if (userId > 0) {
+                    voucherRepository.getByOwner(userId)
+                } else {
+                    emptyList()
+                }
+
+                formState.update { form ->
+                    form.copy(
+                        availableVouchers = vouchers,
+                        // Drop an applied voucher that is no longer available.
+                        appliedVoucher = form.appliedVoucher?.takeIf { applied ->
+                            vouchers.any { it.voucherId == applied.voucherId }
+                        },
+                        isLoadingVouchers = false
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                formState.update {
+                    it.copy(
+                        isLoadingVouchers = false,
+                        voucherLoadError = "Unable to load your vouchers."
+                    )
+                }
+            }
+        }
     }
 
     fun onAction(action: PaymentAction) {
@@ -119,105 +145,15 @@ class PaymentViewModel(
                 }
             }
 
-            PaymentAction.OpenVoucherClicked -> {
+            is PaymentAction.VoucherSelected -> {
                 formState.update {
-                    it.copy(
-                        showVoucherDialog = true,
-                        voucherInput = it.appliedVoucher?.code.orEmpty(),
-                        voucherInputError = null
-                    )
-                }
-            }
-
-            PaymentAction.DismissVoucherClicked -> {
-                formState.update {
-                    it.copy(showVoucherDialog = false, voucherInputError = null)
-                }
-            }
-
-            is PaymentAction.VoucherCodeChanged -> {
-                formState.update {
-                    it.copy(voucherInput = action.code, voucherInputError = null)
-                }
-            }
-
-            PaymentAction.ApplyVoucherClicked -> applyVoucher()
-
-            PaymentAction.RemoveVoucherClicked -> {
-                formState.update {
-                    it.copy(
-                        appliedVoucher = null,
-                        voucherInput = "",
-                        voucherInputError = null,
-                        showVoucherDialog = false,
-                        checkoutError = null
-                    )
+                    it.copy(appliedVoucher = action.voucher, checkoutError = null)
                 }
             }
 
             PaymentAction.BackClicked,
             PaymentAction.PayClicked -> {
                 // Handled by PaymentRoute.
-            }
-        }
-    }
-
-    private fun applyVoucher() {
-        val form = formState.value
-        if (form.isCheckingVoucher) return
-
-        val code = form.voucherInput.trim().uppercase(Locale.ROOT)
-
-        if (code.isBlank()) {
-            formState.update { it.copy(voucherInputError = "Enter a voucher code.") }
-            return
-        }
-
-        formState.update {
-            it.copy(isCheckingVoucher = true, voucherInputError = null)
-        }
-
-        viewModelScope.launch {
-            try {
-                val userId = userPreferencesRepository.userId.first() ?: 0
-                val voucher = if (userId > 0) {
-                    voucherRepository.getByCode(userId, code)
-                } else {
-                    null
-                }
-
-                val error = if (voucher == null) {
-                    "This voucher code is invalid."
-                } else {
-                    validateVoucher(voucher, cartState.value.subtotalInSen)
-                }
-
-                if (error != null || voucher == null) {
-                    formState.update {
-                        it.copy(isCheckingVoucher = false, voucherInputError = error)
-                    }
-                    return@launch
-                }
-
-                formState.update {
-                    it.copy(
-                        appliedVoucher = voucher,
-                        voucherInput = voucher.code,
-                        voucherInputError = null,
-                        showVoucherDialog = false,
-                        checkoutError = null,
-                        isCheckingVoucher = false
-                    )
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                formState.update {
-                    it.copy(
-                        isCheckingVoucher = false,
-                        voucherInputError = "Unable to check this voucher. Please try again."
-                    )
-                }
             }
         }
     }
@@ -307,13 +243,12 @@ class PaymentViewModel(
             cart = cart,
             selectedMethod = form.selectedMethod,
             appliedVoucher = form.appliedVoucher,
+            availableVouchers = form.availableVouchers,
+            isLoadingVouchers = form.isLoadingVouchers,
+            voucherLoadError = form.voucherLoadError,
             discountInSen = discount,
-            showVoucherDialog = form.showVoucherDialog,
-            voucherInput = form.voucherInput,
-            voucherInputError = form.voucherInputError,
             voucherIssue = voucherIssue,
             checkoutError = form.checkoutError,
-            isCheckingVoucher = form.isCheckingVoucher,
             isPlacingOrder = form.isPlacingOrder
         )
     }
@@ -343,7 +278,7 @@ private fun checkoutMessage(e: Exception): String {
     }
 }
 
-private fun validateVoucher(
+internal fun validateVoucher(
     voucher: Voucher,
     subtotalInSen: Long
 ): String? {

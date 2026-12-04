@@ -135,9 +135,7 @@ class CartViewModel(
             }
 
             CartAction.BackClicked,
-            CartAction.ProceedToPaymentClicked -> {
-                // Navigation is handled by CartRoute.
-            }
+            CartAction.ProceedToPaymentClicked -> {}
         }
     }
 
@@ -312,38 +310,5 @@ private fun CartUiState.closeEditor(): CartUiState {
         editedQuantity = "",
         editedRemarks = "",
         quantityError = null
-    )
-}
-
-/**
- * Frontend fixtures only.
- *
- * These items are not yet populated by Menu or Item Details.
- * maximumQuantity is a sample stock limit, not live inventory.
- */
-private fun createSampleCartItems(
-    storeId: Int
-): List<CustomerCartItem> {
-    return listOf(
-        CustomerCartItem(
-            id = 1,
-            menuItemId = 1,
-            storeId = storeId,
-            name = "Chicken Rice",
-            unitPriceInSen = 650L,
-            quantity = 1,
-            maximumQuantity = 125,
-            remarks = "Chicken Breast"
-        ),
-        CustomerCartItem(
-            id = 2,
-            menuItemId = 2,
-            storeId = storeId,
-            name = "Chicken Chop Rice",
-            unitPriceInSen = 750L,
-            quantity = 2,
-            maximumQuantity = 110,
-            remarks = "Thai sauce"
-        )
     )
 }
