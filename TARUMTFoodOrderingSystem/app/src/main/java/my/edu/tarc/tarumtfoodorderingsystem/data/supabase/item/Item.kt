@@ -58,3 +58,20 @@ data class StoreIdParams(
     @SerialName("p_store_id")
     val storeId: Int
 )
+
+@Serializable
+data class StoreItemCount(
+    @SerialName("storeid")
+    val storeId: Int,
+    @SerialName("food_count")
+    val foodCount: Int,
+    @SerialName("beverage_count")
+    val beverageCount: Int
+)
+
+@Serializable
+data class ItemSold(
+    @SerialName("itemid")
+    val itemId: Int,
+    val sold: Int
+)

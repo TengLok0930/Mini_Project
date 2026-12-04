@@ -9,9 +9,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import my.edu.tarc.tarumtfoodorderingsystem.data.local.UserPreferencesRepository
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.worker.WorkerRepository
+import my.edu.tarc.tarumtfoodorderingsystem.presentation.auth.passwordStrengthError
 import kotlin.coroutines.cancellation.CancellationException
-
-private const val MIN_PASSWORD_LENGTH = 8
 
 data class WorkerProfileUiState(
     val accountTitle: String = "",
@@ -151,13 +150,16 @@ class WorkerProfileViewModel(
         val error = when {
             state.currentPassword.isBlank() ->
                 "Enter your current password."
-            state.newPassword.length < MIN_PASSWORD_LENGTH ->
-                "New password must be at least $MIN_PASSWORD_LENGTH characters."
-            state.newPassword == state.currentPassword ->
-                "New password must be different from the current one."
-            state.newPassword != state.confirmNewPassword ->
-                "New passwords do not match."
-            else -> null
+
+            else -> passwordStrengthError(state.newPassword) ?: when {
+                state.newPassword == state.currentPassword ->
+                    "New password must be different from the current one."
+
+                state.newPassword != state.confirmNewPassword ->
+                    "New passwords do not match."
+
+                else -> null
+            }
         }
 
         if (error != null) {

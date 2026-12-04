@@ -158,7 +158,7 @@ fun LoginScreen(
 
                     Spacer(Modifier.height(28.dp))
 
-                    LoginFieldLabel(text = "User ID")
+                    LoginFieldLabel(text = "Staff or Student ID")
 
                     Spacer(Modifier.height(8.dp))
 

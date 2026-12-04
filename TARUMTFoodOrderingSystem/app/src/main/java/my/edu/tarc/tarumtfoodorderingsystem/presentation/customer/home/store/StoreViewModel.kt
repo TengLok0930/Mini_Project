@@ -7,8 +7,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.canteen.CanteenRepository
+import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.item.ItemRepository
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.store.StoreRepository
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.canteen.CustomerCanteenItem
+import kotlin.coroutines.cancellation.CancellationException
 
 
 data class CustomerStoreItem(
@@ -40,7 +42,8 @@ data class StoreUiState(
 class StoreViewModel(
     private val canteenId: Int,
     private val canteenRepository: CanteenRepository,
-    private val storeRepository: StoreRepository
+    private val storeRepository: StoreRepository,
+    private val itemRepository: ItemRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -49,12 +52,8 @@ class StoreViewModel(
 
     val uiState = _uiState.asStateFlow()
 
-    init{
-        loadStores()
-    }
-
-    private fun loadStores(){
-        viewModelScope.launch{
+    fun refresh() {
+        viewModelScope.launch {
             try {
                 val canteen = canteenRepository.getById(canteenId)
 
@@ -69,16 +68,27 @@ class StoreViewModel(
 
                 val storeList = storeRepository.getAll()
 
+                // A failure here must not hide the store list.
+                val counts = try {
+                    itemRepository.getStoreItemCounts().associateBy { it.storeId }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    emptyMap()
+                }
+
                 val itemList = mutableListOf<CustomerStoreItem>()
                 for (store in storeList) {
                     if (store.canteenId == canteenId) {
+                        val count = counts[store.storeId]
+
                         itemList.add(
                             CustomerStoreItem(
                                 id = store.storeId,
                                 canteenId = store.canteenId,
                                 name = store.storeName,
-                                foodCount = 0,
-                                beverageCount = 0,
+                                foodCount = count?.foodCount ?: 0,
+                                beverageCount = count?.beverageCount ?: 0,
                                 imageUrl = store.image,
                                 isAvailable = store.isAvailable
                             )
@@ -90,6 +100,8 @@ class StoreViewModel(
                     canteen = canteenItem,
                     stores = itemList
                 )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.value = StoreUiState()
             }
