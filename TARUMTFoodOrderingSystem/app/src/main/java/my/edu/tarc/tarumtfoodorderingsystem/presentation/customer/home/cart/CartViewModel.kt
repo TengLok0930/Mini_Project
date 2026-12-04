@@ -5,9 +5,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.menu.CustomerItemType
+import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.menu.MAX_QUANTITY_PER_ITEM
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.orderItem.DrinkOption
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.orderItem.OrderItemDraft
 import kotlin.plus
+
 data class CustomerCartItem(
     val id: Int,
     val menuItemId: Int,
@@ -65,16 +67,17 @@ data class CartUiState(
         get() = items.isNotEmpty() &&
                 items.all {
                     it.storeId == storeId &&
-                            it.quantity in 1..9
+                            it.quantity in 1..MAX_QUANTITY_PER_ITEM
                 } &&
                 items.groupBy {
                     it.menuItemId
                 }.values.all { lines ->
                     lines.sumOf {
                         it.quantity
-                    } <= lines.minOf {
-                        it.maximumQuantity
-                    }
+                    } <= minOf(
+                        MAX_QUANTITY_PER_ITEM,
+                        lines.minOf { it.maximumQuantity }
+                    )
                 }
 }
 
@@ -263,10 +266,12 @@ class CartViewModel(
                 it.quantity
             }
 
-        if (
-            quantityAlreadyInCart + draft.quantity >
+        val maximumForItem = minOf(
+            MAX_QUANTITY_PER_ITEM,
             item.quantityRemaining
-        ) {
+        )
+
+        if (quantityAlreadyInCart + draft.quantity > maximumForItem) {
             return false
         }
 

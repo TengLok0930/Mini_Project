@@ -28,6 +28,7 @@ import java.math.BigDecimal
 import java.util.Locale
 import my.edu.tarc.tarumtfoodorderingsystem.R
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.menu.CustomerMenuItem
+import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.menu.MAX_QUANTITY_PER_ITEM
 import my.edu.tarc.tarumtfoodorderingsystem.ui.components.AppSecondActionButton
 
 @Composable
@@ -140,7 +141,7 @@ fun OrderItemScreen(
 
                             Text(
                                 text = "Quantity left: " +
-                                        uiState.item.quantityRemaining,
+                                        uiState.availableQuantity,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant
                             )
@@ -232,10 +233,12 @@ fun OrderItemScreen(
                         }
 
                         Text(
-                            text = if (uiState.maximumQuantity > 0) {
-                                "Max. ${uiState.maximumQuantity} quantity"
-                            } else {
-                                "No more available to add"
+                            text = when {
+                                uiState.maximumQuantity > 0 ->
+                                    "Max. ${uiState.maximumQuantity} quantity"
+                                uiState.item.quantityInCart >= MAX_QUANTITY_PER_ITEM ->
+                                    "Limit of $MAX_QUANTITY_PER_ITEM per item reached"
+                                else -> "No more available to add."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant

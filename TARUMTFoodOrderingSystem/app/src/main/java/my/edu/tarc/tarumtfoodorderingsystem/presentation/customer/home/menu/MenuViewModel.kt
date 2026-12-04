@@ -3,10 +3,17 @@ package my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.menu
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.item.ItemRepository
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.menu.MenuRepository
+import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.cart.CartUiState
+
+const val MAX_QUANTITY_PER_ITEM = 9
 
 enum class CustomerItemType {
     FOOD,
@@ -21,10 +28,13 @@ data class CustomerMenuItem(
     val priceInSen: Long,
     val quantitySold: Int,
     val quantityRemaining: Int,
+    val quantityInCart: Int = 0,
     val imageUrl: String? = null,
     val imageRes: Int? = null,
     val itemType: CustomerItemType = CustomerItemType.FOOD
 ) {
+    val availableQuantity: Int
+        get() = (quantityRemaining - quantityInCart).coerceAtLeast(0)
     val isAvailable: Boolean
         get() = quantityRemaining > 0
 }
@@ -73,10 +83,11 @@ class MenuViewModel(
     private val storeName: String,
     private val canteenName: String,
     private val menuRepository: MenuRepository,
-    private val itemRepository: ItemRepository
+    private val itemRepository: ItemRepository,
+    private val cartState: StateFlow<CartUiState>
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(
+    private val menuState = MutableStateFlow(
         MenuUiState(
             storeId = storeId,
             storeName = storeName,
@@ -84,7 +95,24 @@ class MenuViewModel(
         )
     )
 
-    val uiState = _uiState.asStateFlow()
+    val uiState: StateFlow<MenuUiState> = combine(
+        menuState,
+        cartState
+    ) { menu, cart ->
+        val inCart = cart.items
+            .groupBy { it.menuItemId }
+            .mapValues { (_, lines) -> lines.sumOf { it.quantity } }
+
+        menu.copy(
+            items = menu.items.map {
+                it.copy(quantityInCart = inCart[it.id] ?: 0)
+            }
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = menuState.value
+    )
 
     init {
         loadMenu()
@@ -130,7 +158,7 @@ class MenuViewModel(
                     )
                 }
 
-                _uiState.value = MenuUiState(
+                menuState.value = MenuUiState(
                     storeId = storeId,
                     storeName = storeName,
                     canteenName = canteenName,
