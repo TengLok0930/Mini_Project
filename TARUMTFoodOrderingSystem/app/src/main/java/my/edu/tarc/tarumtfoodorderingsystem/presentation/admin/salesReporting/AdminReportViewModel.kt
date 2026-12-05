@@ -32,7 +32,7 @@ data class AdminReportStoreOption(
     val canteenName: String
 ) {
     val displayName: String
-        get() = "$name · $canteenName"
+        get() = "$canteenName · $name"
 }
 
 data class AdminReportMenuItem(
