@@ -1,11 +1,13 @@
 package my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.orderItem
 
+import androidx.compose.ui.layout.HorizontalRuler.Companion.minOf
 import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.menu.CustomerItemType
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.menu.CustomerMenuItem
+import my.edu.tarc.tarumtfoodorderingsystem.presentation.customer.home.menu.MAX_QUANTITY_PER_ITEM
 
 const val TAKEAWAY_SURCHARGE_IN_SEN = 70L
 
@@ -49,9 +51,9 @@ data class OrderItemUiState(
 
     val maximumQuantity: Int
         get() = minOf(
-            9,
-            availableQuantity.coerceAtLeast(0)
-        )
+            MAX_QUANTITY_PER_ITEM - item.quantityInCart,
+            availableQuantity
+        ).coerceAtLeast(0)
 
     val unitPriceInSen: Long
         get() = item.priceInSen +
@@ -77,8 +79,13 @@ class OrderItemViewModel(
     private val _uiState = MutableStateFlow(
         OrderItemUiState(
             item = item,
-            availableQuantity = item.quantityRemaining,
-            quantity = if (item.isAvailable) 1 else 0
+            availableQuantity = item.availableQuantity,
+            quantity = if (
+                minOf(
+                    MAX_QUANTITY_PER_ITEM - item.quantityInCart,
+                    item.availableQuantity
+                ) > 0
+            ) 1 else 0
         )
     )
 
@@ -89,7 +96,10 @@ class OrderItemViewModel(
     ) {
         _uiState.update { state ->
             val available = availableQuantity.coerceAtLeast(0)
-            val maximum = minOf(9, available)
+            val maximum = minOf(
+                MAX_QUANTITY_PER_ITEM - state.item.quantityInCart,
+                available
+            ).coerceAtLeast(0)
 
             state.copy(
                 availableQuantity = available,

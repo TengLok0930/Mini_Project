@@ -1,6 +1,5 @@
 package my.edu.tarc.tarumtfoodorderingsystem.navigation
 
-import android.content.pm.ApplicationInfo
 import android.widget.Toast
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -579,10 +578,6 @@ fun AppNavHost(
         }
 
         composable(AppRoutes.OTP_LOGIN) { backStackEntry ->
-            val context = LocalContext.current
-
-            val isDebuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-
             val email = remember(backStackEntry) {
                 navController.previousBackStackEntry
                     ?.savedStateHandle
@@ -785,27 +780,11 @@ fun AppNavHost(
                 }
             )
         ) { backStackEntry ->
-            val arguments = requireNotNull(
-                backStackEntry.arguments
+            val menuViewModel = customerMenuViewModel(
+                menuEntry = backStackEntry,
+                menuRepository = menuRepository,
+                itemRepository = itemRepository
             )
-
-            val storeId = arguments.getInt("storeId")
-
-            val storeName = arguments.getString("storeName")
-                ?: "Store"
-
-            val canteenName = arguments.getString("canteenName")
-                .orEmpty()
-
-            val menuViewModel: MenuViewModel = viewModel {
-                MenuViewModel(
-                    storeId = storeId,
-                    storeName = storeName,
-                    canteenName = canteenName,
-                    menuRepository = menuRepository,
-                    itemRepository = itemRepository
-                )
-            }
 
             MenuRoute(
                 viewModel = menuViewModel,
@@ -1058,13 +1037,7 @@ fun AppNavHost(
                     null
                 }
             }
-        ) { backStackEntry ->
-            val customerEntry = remember(backStackEntry) {
-                navController.getBackStackEntry(
-                    AppRoutes.CUSTOMER
-                )
-            }
-
+        ) {
             val ordersViewModel: OrdersViewModel = viewModel {
                 OrdersViewModel(
                     orderRepositoryImpl = orderRepository,
@@ -1464,11 +1437,6 @@ fun AppNavHost(
                     AppRoutes.WORKER
                 )
             }
-
-            val workerPendingOrderViewModel: WorkerPendingOrderViewModel = viewModel(
-                viewModelStoreOwner = workerEntry,
-                factory = workerPendingOrderFactory
-            )
 
             val workerItemViewModel: WorkerItemViewModel = viewModel(
                 viewModelStoreOwner = workerEntry
@@ -2143,6 +2111,7 @@ private fun customerMenuViewModel(
     val arguments = requireNotNull(
         menuEntry.arguments
     )
+    val cartViewModel = customerCartViewModel(menuEntry)
 
     return viewModel(
         viewModelStoreOwner = menuEntry
@@ -2154,7 +2123,8 @@ private fun customerMenuViewModel(
             canteenName = arguments.getString("canteenName")
                 .orEmpty(),
             menuRepository = menuRepository,
-            itemRepository = itemRepository
+            itemRepository = itemRepository,
+            cartState = cartViewModel.uiState
         )
     }
 }

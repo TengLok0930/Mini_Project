@@ -275,10 +275,12 @@ private fun CustomerMenuItemRow(
                     verticalAlignment = Alignment.Bottom
                 ) {
                     Text(
-                        text = if (item.isAvailable) {
-                            "Quantity left: ${item.quantityRemaining}"
-                        } else {
-                            "Sold out"
+                        text = when {
+                            item.isAvailable ->
+                                "Quantity left: ${item.availableQuantity}"
+                            item.quantityRemaining > 0 ->
+                                "All in your cart"
+                            else -> "Sold out"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
