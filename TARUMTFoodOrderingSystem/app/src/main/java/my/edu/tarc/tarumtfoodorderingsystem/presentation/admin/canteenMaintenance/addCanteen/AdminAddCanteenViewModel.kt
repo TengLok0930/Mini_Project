@@ -167,7 +167,7 @@ class AdminAddCanteenViewModel(
 
             action.width > MAX_IMAGE_DIMENSION ||
                     action.height > MAX_IMAGE_DIMENSION ->
-                "Image must be no larger than 100 × 100 pixels."
+                "Image must be no larger than 400 × 400 pixels."
 
             else -> null
         }
@@ -182,7 +182,7 @@ class AdminAddCanteenViewModel(
     }
 
     private companion object {
-        const val MAX_IMAGE_DIMENSION = 100
+        const val MAX_IMAGE_DIMENSION = 400
         const val MAX_NAME_LENGTH = 100
     }
 }

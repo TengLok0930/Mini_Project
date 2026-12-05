@@ -187,8 +187,8 @@ class AdminAddItemViewModel(
                 val error = when {
                     width <= 0 || height <= 0 -> "Unable to read this image."
                     width != height -> "Please crop the image to a square."
-                    width > 100 || height > 100 ->
-                        "The image must not exceed 100 × 100 pixels."
+                    width > 400 || height > 400 ->
+                        "The image must not exceed 400 × 400 pixels."
                     else -> null
                 }
 

@@ -177,7 +177,7 @@ class AdminAddStoreViewModel(
 
             action.width > MAX_IMAGE_DIMENSION ||
                     action.height > MAX_IMAGE_DIMENSION ->
-                "The cropped image must not exceed 100 × 100 pixels."
+                "The cropped image must not exceed 400 × 400 pixels."
 
             else -> null
         }
@@ -310,6 +310,6 @@ class AdminAddStoreViewModel(
 
     private companion object {
         const val MAX_NAME_LENGTH = 100
-        const val MAX_IMAGE_DIMENSION = 100
+        const val MAX_IMAGE_DIMENSION = 400
     }
 }
