@@ -79,6 +79,16 @@ data class CartUiState(
                         lines.minOf { it.maximumQuantity }
                     )
                 }
+
+    fun maxQuantityFor(item: CustomerCartItem): Int {
+        val inOtherLines = items
+            .filter { it.menuItemId == item.menuItemId && it.id != item.id }
+            .sumOf { it.quantity }
+
+        return (
+                minOf(MAX_QUANTITY_PER_ITEM, item.maximumQuantity) - inOtherLines
+                ).coerceAtLeast(0)
+    }
 }
 
 class CartViewModel(
@@ -177,26 +187,16 @@ class CartViewModel(
             return
         }
 
-        val quantityInOtherLines = state.items
-            .filter {
-                it.menuItemId == item.menuItemId &&
-                        it.id != item.id
-            }
-            .sumOf {
-                it.quantity
-            }
-
-        val maximumAllowed = minOf(
-            9,
-            (item.maximumQuantity - quantityInOtherLines)
-                .coerceAtLeast(0)
-        )
+        val maximumAllowed = state.maxQuantityFor(item)
 
         if (quantity > maximumAllowed) {
             _uiState.update {
                 it.copy(
-                    quantityError =
-                        "Maximum available quantity: $maximumAllowed."
+                    quantityError = if (maximumAllowed > 0) {
+                        "Maximum for this item line: $maximumAllowed Allowed."
+                    } else {
+                        "You already have the maximum of this item in yoru cart."
+                    }
                 )
             }
 

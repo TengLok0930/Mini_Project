@@ -177,6 +177,7 @@ fun CartScreen(
             quantity = uiState.editedQuantity,
             remarks = uiState.editedRemarks,
             quantityError = uiState.quantityError,
+            maximumQuantity = uiState.maxQuantityFor(item),
             onAction = onAction
         )
     }
@@ -315,6 +316,7 @@ private fun ModifyCartItemDialog(
     quantity: String,
     remarks: String,
     quantityError: String?,
+    maximumQuantity: Int,
     onAction: (CartAction) -> Unit
 ) {
     AlertDialog(
@@ -370,7 +372,7 @@ private fun ModifyCartItemDialog(
                     supportingText = {
                         Text(
                             text = quantityError
-                                ?: "Available: ${item.maximumQuantity}"
+                                ?: "Max. $maximumQuantity for this item line."
                         )
                     }
                 )
