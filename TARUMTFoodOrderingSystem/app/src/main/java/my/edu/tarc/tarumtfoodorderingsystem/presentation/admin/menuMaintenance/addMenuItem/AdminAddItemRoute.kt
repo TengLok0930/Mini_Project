@@ -78,8 +78,8 @@ fun AdminAddItemRoute(
 
                         outputCompressFormat = Bitmap.CompressFormat.PNG,
 
-                        outputRequestWidth = 100,
-                        outputRequestHeight = 100,
+                        outputRequestWidth = 400,
+                        outputRequestHeight = 400,
                         outputRequestSizeOptions =
                             CropImageView.RequestSizeOptions.RESIZE_INSIDE
                     )

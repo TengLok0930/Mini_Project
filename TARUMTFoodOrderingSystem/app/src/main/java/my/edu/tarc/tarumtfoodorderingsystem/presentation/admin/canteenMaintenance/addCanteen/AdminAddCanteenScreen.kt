@@ -161,7 +161,7 @@ fun AdminAddCanteenScreen(
                             Spacer(Modifier.height(6.dp))
 
                             Text(
-                                text = "Crop to square\nSaved up to\n100px × 100px",
+                                text = "Crop to square\nSaved up to\n400px × 400px",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant
                             )
