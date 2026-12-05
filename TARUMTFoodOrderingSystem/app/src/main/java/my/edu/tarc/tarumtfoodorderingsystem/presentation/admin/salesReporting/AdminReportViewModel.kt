@@ -19,6 +19,7 @@ import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.canteen.CanteenReposit
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.report.ReportRepository
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.report.ReportType
 import my.edu.tarc.tarumtfoodorderingsystem.data.supabase.store.StoreRepository
+import my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.menuMaintenance.AdminMenuStoreOption
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToLong
 
@@ -193,7 +194,12 @@ class AdminReportViewModel(
                             canteenName = canteenNames[it.canteenId].orEmpty()
                         )
                     }
-                    .sortedBy { it.displayName }
+                    .sortedWith(
+                        compareBy<AdminReportStoreOption, String>(
+                            String.CASE_INSENSITIVE_ORDER
+                        ) { it.canteenName }
+                            .thenBy(String.CASE_INSENSITIVE_ORDER) { it. name }
+                    )
 
                 _uiState.update { state ->
                     state.copy(

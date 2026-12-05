@@ -104,7 +104,12 @@ class AdminMenuViewModel(
                             canteenName = canteenNames[it.canteenId].orEmpty()
                         )
                     }
-                    .sortedBy { it.displayName }
+                    .sortedWith(
+                        compareBy<AdminMenuStoreOption, String>(
+                            String.CASE_INSENSITIVE_ORDER
+                        ) { it.canteenName }
+                            .thenBy(String.CASE_INSENSITIVE_ORDER) { it. name }
+                    )
 
                 val keepSelected = _uiState.value.selectedStoreId
                     ?.takeIf { id -> options.any { it.id == id } }
