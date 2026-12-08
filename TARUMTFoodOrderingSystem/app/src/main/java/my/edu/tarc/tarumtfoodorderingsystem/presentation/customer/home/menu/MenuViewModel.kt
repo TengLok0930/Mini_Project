@@ -35,8 +35,12 @@ data class CustomerMenuItem(
 ) {
     val availableQuantity: Int
         get() = (quantityRemaining - quantityInCart).coerceAtLeast(0)
+
+    val isSoldOut: Boolean
+        get() = quantityRemaining <= 0
+
     val isAvailable: Boolean
-        get() = quantityRemaining > 0
+        get() = availableQuantity > 0
 }
 
 data class MenuUiState(

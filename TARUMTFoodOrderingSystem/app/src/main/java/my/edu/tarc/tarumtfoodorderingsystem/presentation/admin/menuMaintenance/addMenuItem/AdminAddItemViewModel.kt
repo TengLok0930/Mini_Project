@@ -26,6 +26,8 @@ import my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.menuMaintenance.A
 
 private const val MIN_PRICE_IN_SEN = 1
 private const val MAX_PRICE_IN_SEN = 10_000
+const val MAX_ITEM_NAME_LENGTH = 40
+const val MAX_ITEM_CATEGORY_LENGTH = 15
 
 enum class MenuItemType(
     val displayName: String,
@@ -122,12 +124,20 @@ class AdminAddItemViewModel(
 
         when (action) {
             is AdminAddItemAction.NameChanged -> {
-                _uiState.update { it.copy(name = action.value, nameError = null) }
+                _uiState.update {
+                    it.copy(
+                        name = action.value.take(MAX_ITEM_NAME_LENGTH),
+                        nameError = null
+                    )
+                }
             }
 
             is AdminAddItemAction.CategoryChanged -> {
                 _uiState.update {
-                    it.copy(category = action.value, categoryError = null)
+                    it.copy(
+                        category = action.value.take(MAX_ITEM_CATEGORY_LENGTH),
+                        categoryError = null
+                    )
                 }
             }
 
@@ -244,12 +254,14 @@ class AdminAddItemViewModel(
 
         val nameError = when {
             name.isBlank() -> "Please enter an item name."
-            name.length > 100 -> "Item name must not exceed 100 characters."
+            name.length > MAX_ITEM_NAME_LENGTH ->
+                "Item name must not exceed $MAX_ITEM_NAME_LENGTH characters."
             else -> null
         }
         val categoryError = when {
             category.isBlank() -> "Please enter a category."
-            category.length > 50 -> "Category must not exceed 50 characters."
+            category.length > MAX_ITEM_CATEGORY_LENGTH ->
+                "Category must not exceed $MAX_ITEM_CATEGORY_LENGTH characters."
             else -> null
         }
         val itemTypeError =
