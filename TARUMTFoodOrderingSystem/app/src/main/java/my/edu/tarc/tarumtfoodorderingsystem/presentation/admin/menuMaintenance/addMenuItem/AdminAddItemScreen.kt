@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import my.edu.tarc.tarumtfoodorderingsystem.ui.components.AppActionButton
@@ -85,7 +86,8 @@ fun AdminAddItemScreen(
                             onAction(
                                 AdminAddItemAction.NameChanged(it)
                             )
-                        }
+                        },
+                        maxLength = MAX_ITEM_NAME_LENGTH
                     )
 
                     AddItemTextField(
@@ -100,7 +102,8 @@ fun AdminAddItemScreen(
                                     value = value
                                 )
                             )
-                        }
+                        },
+                        maxLength = MAX_ITEM_CATEGORY_LENGTH
                     )
 
                     Row(
@@ -165,7 +168,7 @@ fun AdminAddItemScreen(
                             Text(
                                 text = "Crop to square\n" +
                                         "Saved up to\n" +
-                                        "100px × 100px",
+                                        "400px × 400px",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant
                             )
@@ -301,7 +304,8 @@ private fun AddItemTextField(
     enabled: Boolean,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    keyboardType: KeyboardType = KeyboardType.Text
+    keyboardType: KeyboardType = KeyboardType.Text,
+    maxLength: Int? = null
 ) {
     val focusManager = LocalFocusManager.current
 
@@ -343,6 +347,18 @@ private fun AddItemTextField(
             ),
             modifier = Modifier.fillMaxWidth()
         )
+
+        if (maxLength != null) {
+            Text(
+                text = "${value.length}/$maxLength",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.End,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, end = 4.dp)
+            )
+        }
     }
 }
 

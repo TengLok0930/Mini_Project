@@ -25,7 +25,7 @@ data class AdminMenuStoreOption(
     val canteenName: String
 ) {
     val displayName: String
-        get() = "$name · $canteenName"
+        get() = "$canteenName · $name"
 }
 
 data class AdminMenuItem(
@@ -104,7 +104,12 @@ class AdminMenuViewModel(
                             canteenName = canteenNames[it.canteenId].orEmpty()
                         )
                     }
-                    .sortedBy { it.displayName }
+                    .sortedWith(
+                        compareBy<AdminMenuStoreOption, String>(
+                            String.CASE_INSENSITIVE_ORDER
+                        ) { it.canteenName }
+                            .thenBy(String.CASE_INSENSITIVE_ORDER) { it. name }
+                    )
 
                 val keepSelected = _uiState.value.selectedStoreId
                     ?.takeIf { id -> options.any { it.id == id } }
@@ -143,28 +148,31 @@ class AdminMenuViewModel(
 
         itemsJob = viewModelScope.launch {
             try {
-                val menuIds = storeIdByMenuId
-                    .filterValues { it == storeId }
-                    .keys
-                    .toList()
+                val menus = menuRepository.getAll()
+                storeIdByMenuId = menus.associate { it.menuId to it.storeId }
 
-                val items = itemRepository.getByMenuIds(menuIds).map {
-                    AdminMenuItem(
-                        id = it.itemId,
-                        storeId = storeIdByMenuId[it.menuId] ?: storeId,
-                        name = it.itemName,
-                        category = it.itemCategory,
-                        priceInSen = (it.unitPrice * 100).roundToInt(),
-                        imageUrl = it.image
-                    )
+                val menuIds = menus
+                    .filter { it.storeId == storeId }
+                    .map { it.menuId }
+
+                val items = if (menuIds.isEmpty()) {
+                    emptyList()
+                } else {
+                    itemRepository.getByMenuIds(menuIds).map {
+                        AdminMenuItem(
+                            id = it.itemId,
+                            storeId = storeIdByMenuId[it.menuId] ?: storeId,
+                            name = it.itemName,
+                            category = it.itemCategory,
+                            priceInSen = (it.unitPrice * 100).roundToInt(),
+                            imageUrl = it.image
+                        )
+                    }
                 }
 
                 _uiState.update { state ->
-                    if (state.selectedStoreId != storeId) {
-                        state
-                    } else {
-                        state.copy(menuItems = items, isLoadingItems = false)
-                    }
+                    if (state.selectedStoreId != storeId) state
+                    else state.copy(menuItems = items, isLoadingItems = false)
                 }
             } catch (e: CancellationException) {
                 throw e

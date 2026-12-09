@@ -17,9 +17,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import my.edu.tarc.tarumtfoodorderingsystem.R
 import my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.salesReporting.saveReport.AdminReportSaveType
+import my.edu.tarc.tarumtfoodorderingsystem.presentation.admin.salesReporting.saveReport.MAX_SAVED_REPORT_NAME_LENGTH
 import my.edu.tarc.tarumtfoodorderingsystem.ui.components.AppActionButton
 import my.edu.tarc.tarumtfoodorderingsystem.ui.components.AppTopBar
 
@@ -120,6 +122,17 @@ fun AdminEditReportScreen(
                             unfocusedIndicatorColor = Color.Transparent
                         ),
                         modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Text(
+                        text = "${uiState.reportName.length}/" +
+                                "$MAX_SAVED_REPORT_NAME_LENGTH",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = 4.dp)
                     )
 
                     Text(

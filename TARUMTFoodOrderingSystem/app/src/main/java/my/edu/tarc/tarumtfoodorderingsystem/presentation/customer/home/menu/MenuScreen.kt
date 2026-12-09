@@ -278,9 +278,8 @@ private fun CustomerMenuItemRow(
                         text = when {
                             item.isAvailable ->
                                 "Quantity left: ${item.availableQuantity}"
-                            item.quantityRemaining > 0 ->
-                                "All in your cart"
-                            else -> "Sold out"
+                            item.isSoldOut -> "Sold out"
+                            else -> "All in your cart"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
